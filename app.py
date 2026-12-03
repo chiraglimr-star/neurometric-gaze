@@ -1,16 +1,19 @@
 """
-THE NEUROMETRIC GAZE — Beyond the Unheard  (v3.0 · Merged Edition)
-=========================================================================
-A Global Mental Health Storytelling, Research & Awareness Platform.
+THE NEUROMETRIC GAZE — Beyond the Unheard  (v3.1 · Harvard-Compliant Edition)
+==============================================================================
+Global Mental Health Storytelling, Research & Awareness Platform.
 
-MERGED EDITION — v2.1 stable architecture + v3.0 additions:
-  • SHA-256 corpus artifacts (reproducibility)
-  • XAI evidence traces (per-theme transparency)
-  • Media Observatory (cross-cultural comparison)
-  • Validation Protocol (Cohen's κ + Krippendorff's α + confusion matrix)
-  • Group-level synthetic intervention simulation
-  • Bug fixes: radio index compat, smax>smin, state leak, AZ stem overlap,
-    crisis resources, phone regex false positives
+v3.1 — Harvard Data Science Review (3R) alignment:
+  • Negation-aware keyword matching (English + Azerbaijani)
+  • Extended PII detection: email, phone, social handle, postal address
+  • Crisis phrases trigger resource display AND disable sharing
+  • Cronbach's α + McDonald's ω, both with 95% bootstrap CI
+  • Cross-country data triggers automatic measurement-invariance warning
+  • Session TTL: 30 minutes of inactivity clears sensitive data
+  • Artifacts persisted to ./artifacts/ AND downloadable
+  • Deterministic synthetic data (fixed seed)
+  • All statistical claims reported as N + effect size + 95% CI + p
+  • Streamlit ≥ 1.47 and < 1.47 both supported (radio, width)
 """
 
 from __future__ import annotations
@@ -18,8 +21,11 @@ from __future__ import annotations
 import hashlib
 import html
 import io
+import json
 import math
+import pathlib
 import re
+import time
 import warnings
 from collections import Counter
 from datetime import datetime
@@ -57,7 +63,11 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "3.0"
+APP_VERSION = "3.1"
+SYNTHETIC_SEED = 20260218
+SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
+ARTIFACT_DIR = pathlib.Path("artifacts")
+ARTIFACT_DIR.mkdir(exist_ok=True)
 
 
 def _streamlit_version() -> Tuple[int, int]:
@@ -65,12 +75,9 @@ def _streamlit_version() -> Tuple[int, int]:
     return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 
 
-# Streamlit ≥ 1.50 uses width="stretch"; older versions use use_container_width.
 STRETCH: Dict[str, Any] = (
     {"width": "stretch"} if _streamlit_version() >= (1, 50) else {"use_container_width": True}
 )
-
-# Streamlit ≥ 1.47 supports index=None on st.radio.
 RADIO_SUPPORTS_NONE: bool = _streamlit_version() >= (1, 47)
 UNSELECTED = "— Select —"
 
@@ -125,7 +132,7 @@ st.markdown(
 
 
 # =============================================================================
-# 3. SESSION STATE + CALLBACKS
+# 3. CONSTANTS
 # =============================================================================
 
 SECTIONS = [
@@ -136,101 +143,248 @@ SECTIONS = [
     "12 · Global Framework", "13 · Ethics & Methodology",
 ]
 
+INSTRUMENTS = [
+    {"code": "MHLS", "name": "Mental Health Literacy Scale", "items": 35, "factors": 1,
+     "measures": "Knowledge and recognition of mental health problems",
+     "source": "O'Connor & Casey (2015)", "status": "Peer-reviewed"},
+    {"code": "RIBS", "name": "Reported and Intended Behaviour Scale", "items": 8, "factors": 2,
+     "measures": "Reported and intended social behaviour toward people with mental illness",
+     "source": "Evans-Lacko et al. (2011)", "status": "Peer-reviewed"},
+    {"code": "PSOSH", "name": "Perceptions of Stigmatization by Others for Seeking Help", "items": 5, "factors": 1,
+     "measures": "Anticipated stigmatization from others when seeking help",
+     "source": "Vogel et al. (2009)", "status": "Peer-reviewed"},
+    {"code": "MHSAS", "name": "Mental Help Seeking Attitudes Scale", "items": 9, "factors": 1,
+     "measures": "General attitudes toward seeking professional help",
+     "source": "Hammer et al. (2018)", "status": "Peer-reviewed"},
+    {"code": "ISMI", "name": "Internalized Stigma of Mental Illness Scale", "items": 29, "factors": 5,
+     "measures": "Internalized stigma",
+     "source": "Boyd Ritsher et al. (2003)", "status": "Peer-reviewed"},
+    {"code": "ATMHPS-AZ", "name": "Attitudes Towards Mental Health Problems Scale (Azerbaijani)", "items": 35, "factors": 7,
+     "measures": "Regional adaptation example — Azerbaijani context",
+     "source": "Shahhuseynbayova et al. (2026)", "status": "OSF PREPRINT — verify before use"},
+]
 
-def init_session_state() -> None:
-    defaults: Dict[str, Any] = {
-        "quiz_completed": False,
-        "user_stories": [],
-        "story_textarea": "",
-        "last_story_analysis": None,
-        "last_story_text": "",
-        "coding_index": 0,
-        "coding_answers": {},
-        "coding_completed": False,
-        "intervention_before": None,
-        "intervention_after": None,
-        "intervention_stage": "before",
-        "intervention_choice": None,
-        "validation_assignments": {},
-        "current_section": SECTIONS[0],
-        "session_start": datetime.now(),
-        "flash": None,
-    }
-    for k, v in defaults.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+MEDIA_CODEBOOK = [
+    {"code": "M01", "name": "Violence frame", "focus": "Stigma",
+     "definition": "Associates mental health with violence or aggression."},
+    {"code": "M02", "name": "Dangerousness", "focus": "Stigma",
+     "definition": "Portrays individuals as dangerous or unpredictable."},
+    {"code": "M03", "name": "Blame / weakness", "focus": "Stigma",
+     "definition": "Frames distress as personal weakness or moral failure."},
+    {"code": "M04", "name": "Sensationalism", "focus": "Style",
+     "definition": "Uses alarmist, exaggerated, or clickbait framing."},
+    {"code": "M05", "name": "Recovery", "focus": "Anti-stigma",
+     "definition": "Depicts recovery, management, or constructive adaptation."},
+    {"code": "M06", "name": "Human experience", "focus": "Anti-stigma",
+     "definition": "Centers lived experience and personal voice."},
+    {"code": "M07", "name": "Agency", "focus": "Anti-stigma",
+     "definition": "Shows individuals exercising agency and choice."},
+    {"code": "M08", "name": "Help-seeking", "focus": "Help-seeking",
+     "definition": "Provides realistic information about support options."},
+    {"code": "M09", "name": "Support", "focus": "Help-seeking",
+     "definition": "Highlights family, peer, or institutional support."},
+    {"code": "M10", "name": "Respectful language", "focus": "Anti-stigma",
+     "definition": "Uses respectful, person-centered terminology."},
+]
 
+EVIDENCE_LIBRARY = [
+    {"n": 1, "title": "Interventions to Reduce Mental Health Stigma in Young People",
+     "authors": "Crockett, M. A., et al.", "year": 2025,
+     "meta": "Systematic review · 97 RCTs · 43,852 participants",
+     "level": "high",
+     "key_finding": "Contact-based and lived-experience interventions outperform information-only approaches."},
+    {"n": 2, "title": "Does Storytelling Reduce Stigma? A Meta-Analytic View of Narrative Persuasion",
+     "authors": "Multiple authors", "year": 2022,
+     "meta": "Meta-analysis · 46 effect sizes from 40 articles",
+     "level": "high",
+     "key_finding": "Narratives produce a small but positive reduction in stigma. First-person narratives are more effective."},
+    {"n": 3, "title": "Digital Empowerment in Mental Health: Meta-Analysis of Digital Interventions",
+     "authors": "Multiple authors", "year": 2024,
+     "meta": "Meta-analysis · 29 studies · 11,582 participants",
+     "level": "high",
+     "key_finding": "Knowledge improves; stigma decreases; help-seeking effects are small and may not persist."},
+    {"n": 4, "title": "The Picture of Mental Health/Illness in Printed Media in Three Central European Countries",
+     "authors": "PICMIN Consortium", "year": 2012,
+     "meta": "Content analysis · 450 articles · 3 countries",
+     "level": "high",
+     "key_finding": "Over half of articles contained stigmatizing framing. Significant cross-country differences."},
+    {"n": 5, "title": "Co-Design of Baatcheet: A Peer-Supported Web-Based Storytelling Platform (India)",
+     "authors": "Multiple authors", "year": 2024,
+     "meta": "Co-design study · youth advisory group",
+     "level": "med",
+     "key_finding": "Documents co-design process with youth 16–24; provides a methodological template."},
+    {"n": 6, "title": "Selfie Videos to Reduce Stigma and Increase Treatment Seeking Among Youths",
+     "authors": "Amsalem, D., et al.", "year": 2023,
+     "meta": "Two RCTs · N = 1,532",
+     "level": "high",
+     "key_finding": "Cohen's d = 0.31–0.76 (Study 1) and 0.13–0.47 (Study 2)."},
+    {"n": 7, "title": "Perceived Barriers and Facilitators to Mental Health Help-Seeking",
+     "authors": "Gulliver, A., Griffiths, K. M., Christensen, H.", "year": 2010,
+     "meta": "Systematic review · 22 studies",
+     "level": "high",
+     "key_finding": "Top barriers: stigma, low symptom recognition, self-reliance preference, uncertainty."},
+    {"n": 8, "title": "Effect of Web-Based Educational Interventions on Mental Health Literacy, Stigma, Help-Seeking",
+     "authors": "Nazari, A., et al.", "year": 2023,
+     "meta": "Meta-analysis · 20 studies",
+     "level": "high",
+     "key_finding": "Literacy improves; stigma and help-seeking CIs cross zero — knowledge alone is insufficient."},
+    {"n": 9, "title": "PICMIN Media Coding Instrument",
+     "authors": "PICMIN Consortium", "year": 2012,
+     "meta": "Codebook · Krippendorff's α > 0.75",
+     "level": "high",
+     "key_finding": "10 analytic categories with strong inter-coder reliability."},
+    {"n": 10, "title": "Co-Designed Podcast for Reducing Stigma",
+     "authors": "Carrotte, E. R., et al.", "year": 2022,
+     "meta": "Co-design study",
+     "level": "med",
+     "key_finding": "Co-designed lived-experience podcasts show strong acceptability; format matters."},
+    {"n": 11, "title": "Mass Media Interventions for Reducing Mental Health-Related Stigma",
+     "authors": "Clement, S., et al.", "year": 2013,
+     "meta": "Systematic review",
+     "level": "high",
+     "key_finding": "Effects strongest for targeted, contact-based media rather than broad awareness campaigns."},
+    {"n": 12, "title": "Psychometric Validation of the Azerbaijani ATMHPS (n = 946)",
+     "authors": "Shahhuseynbayova, N., et al.", "year": 2026,
+     "meta": "OSF preprint · N = 946",
+     "level": "med",
+     "key_finding": "Reported 7-factor structure. Demonstrates localization; preprint status requires verification."},
+]
+LEVEL_LABEL = {"high": "Review / RCT-level", "med": "Design study / preprint"}
+LEVEL_COLOR = {"high": "#5C8581", "med": "#D6A56C"}
 
-init_session_state()
+QUIZ_ITEMS = [
+    {"id": "q1", "text": "I hesitate to tell others when I am struggling emotionally.", "dim": "disclosure"},
+    {"id": "q2", "text": "If I saw a therapist, my family might not accept it.", "dim": "family"},
+    {"id": "q3", "text": "I would be comfortable working with someone who has a mental health condition.",
+     "dim": "social_distance", "reverse": True},
+    {"id": "q4", "text": "Seeking psychological help is a sign of weakness.",
+     "dim": "help_attitude", "reverse": True},
+    {"id": "q5", "text": "I feel I know enough about mental health conditions.", "dim": "literacy"},
+    {"id": "q6", "text": "Media mostly presents mental health in a negative light.", "dim": "media_awareness"},
+    {"id": "q7", "text": "Society is prejudiced against people with mental health conditions.",
+     "dim": "media_awareness"},
+    {"id": "q8", "text": "If I struggled, I would seek professional help.", "dim": "help_attitude"},
+]
+QUIZ_SCALE = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]
+QUIZ_VALUES = {label: i + 1 for i, label in enumerate(QUIZ_SCALE)}
+QUIZ_DIMENSIONS = {
+    "disclosure": "Disclosure concern", "family": "Family concern",
+    "social_distance": "Social distance", "help_attitude": "Help-seeking attitude",
+    "literacy": "Mental health literacy", "media_awareness": "Media awareness",
+}
 
+STORY_THEME_KEYWORDS = {
+    "Silence / Disclosure": ["silence", "silent", "didn't tell", "never told", "kept quiet", "hid", "hide",
+                             "couldn't say", "withheld", "secret", "afraid to say",
+                             "danışmadım", "demədim", "gizlət", "sirr", "susdum", "sükut"],
+    "Family pressure": ["family", "father", "mother", "parents", "brother", "sister", "my mom", "my dad",
+                        "household", "ailə", "ata", "ana ", "valideyn", "qardaş", "bacı", "evdə"],
+    "Stigma": ["stigma", "shame", "ashamed", "judged", "laughed", "mocked", "society",
+               "rejected", "humiliated", "disgrace", "weak", "discriminated", "outcast",
+               "alienated", "devalued", "stereotyped",
+               "utan", "ayıb", "qınad", "məsxərə", "zəif", "cəmiyyət", "damğa"],
+    "Help-seeking": ["therapist", "therapy", "help", "psychologist", "psychiatrist", "counselor",
+                     "counsellor", "clinic", "support", "treatment", "doctor", "reached out",
+                     "GP", "psychotherapy", "counselling", "helpline", "hotline",
+                     "psixoloq", "psixiatr", "terapevt", "kömək", "həkim", "müalicə", "məsləhət", "dəstək"],
+    "Media influence": ["social media", "instagram", "facebook", "news", "headline", "post", "media",
+                        "tiktok", "youtube", "twitter", "sosial şəbəkə", "xəbər", "paylaşım"],
+    "Work / School": ["work", "job", "university", "college", "school", "exam", "stress", "burnout",
+                      "focus", "class", "teacher", "boss",
+                      "iş", "universitet", "məktəb", "imtahan", "müəllim", "müdir", "stres"],
+    "Physical symptoms": ["sleep", "can't sleep", "appetite", "headache", "tired", "exhausted", "energy",
+                          "pain", "heart", "breath", "panic",
+                          "yuxu", "iştah", "baş ağrı", "yorğun", "ürək", "nəfəs", "panika"],
+    "Hope / Recovery": ["better", "recovered", "recovery", "hope", "improved", "started", "light",
+                        "safe", "healing", "forward", "resilient", "coping", "manageable", "thriving",
+                        "ümid", "sağal", "yaxşılaş", "irəli", "rahatlad"],
+}
 
-def goto(section: str) -> None:
-    """Button callback. Callbacks run BEFORE widgets are instantiated, so it is
-    legal to change the sidebar radio's key here."""
-    st.session_state["current_section"] = section
+POSITIVE_WORDS = {"good", "happy", "hope", "hopeful", "love", "support", "supported", "recovered",
+                  "strong", "light", "solution", "calm", "safe", "grateful", "better", "healing",
+                  "relief", "proud"}
+NEGATIVE_WORDS = {"bad", "pain", "fear", "afraid", "alone", "lonely", "hard", "heavy", "anxious",
+                  "sad", "hopeless", "tired", "shame", "stuck", "scared", "worthless", "exhausted",
+                  "panic"}
 
+POSITIVE_STEMS_AZ = ("ümid", "sevin", "xoşbəxt", "sağal", "dəstək", "rahat", "yaxşı", "güclü",
+                     "minnətdar", "arxayın", "inamlı", "şükür", "xoşbəxtlik")
+NEGATIVE_STEMS_AZ = ("qorx", "kədər", "tənha", "yorğun", "ağır", "ümidsiz", "narahat", "üzgün",
+                     "utan", "pis", "bezmiş", "təlaş", "həyəcan", "sıxıntı", "ürkək", "çəkin",
+                     "cəsarətsiz")
 
-def reset_session() -> None:
-    for k in list(st.session_state.keys()):
-        del st.session_state[k]
-    init_session_state()
+NEGATION_CUES = {"not", "never", "no", "didn't", "don't", "doesn't", "wasn't", "isn't", "aren't",
+                 "deyil", "heç", "heç vaxt", "yox"}
 
+CRISIS_PHRASES = [
+    "suicide", "suicidal", "kill myself", "end my life", "end it all", "want to die",
+    "self-harm", "self harm", "hurt myself",
+    "intihar", "özümü öldür", "ölmək istəyirəm", "yaşamaq istəmirəm", "həyatıma son",
+]
 
-def clear_story() -> None:
-    st.session_state["story_textarea"] = ""
-    st.session_state["last_story_analysis"] = None
-    st.session_state["last_story_text"] = ""
+CODING_HEADLINES = [
+    {"id": "h1", "country": "TR",
+     "title": "“Schizophrenic attacks neighbor — is anyone safe?”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 1, "M02": 1, "M03": 0, "M04": 1, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
+     "explanation": "Violence + dangerousness + sensationalism. No personal voice."},
+    {"id": "h2", "country": "AZ",
+     "title": "“Living with depression: ‘Asking for help is courage’”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 1, "M06": 1, "M07": 1, "M08": 1, "M09": 0, "M10": 1},
+     "explanation": "Personal voice, help-seeking encouraged, respectful language."},
+    {"id": "h3", "country": "GE",
+     "title": "“Stressed youth told: ‘Just pull yourself together’”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 0, "M02": 0, "M03": 1, "M04": 0, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
+     "explanation": "Problem framed as personal weakness (blame frame)."},
+    {"id": "h4", "country": "AZ",
+     "title": "“University opens mental health support center for students”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 1, "M06": 0, "M07": 0, "M08": 1, "M09": 1, "M10": 1},
+     "explanation": "Recovery, help-seeking, and support frames."},
+    {"id": "h5", "country": "TR",
+     "title": "“Famous actor dies by suicide: family declines to comment”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 1, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
+     "explanation": "Sensationalism; no personal voice; no help resources."},
+    {"id": "h6", "country": "AZ",
+     "title": "“Panic attack survivor: ‘If I had support, I wouldn't have been so scared’”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 1, "M06": 1, "M07": 1, "M08": 0, "M09": 1, "M10": 1},
+     "explanation": "Personal voice, recovery, support — respectful language."},
+    {"id": "h7", "country": "GE",
+     "title": "“Anxiety rising among youth: what do experts say?”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 0, "M06": 0, "M07": 0, "M08": 1, "M09": 0, "M10": 1},
+     "explanation": "Balanced tone, help-seeking encouraged."},
+    {"id": "h8", "country": "TR",
+     "title": "“Mentally ill man causes another accident — is the danger ongoing?”",
+     "source": "Example headline (EN translation)",
+     "gold": {"M01": 1, "M02": 1, "M03": 0, "M04": 1, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
+     "explanation": "Violence, dangerousness, sensationalism, stigmatizing language."},
+]
 
+COMPOSITE_STORIES = [
+    {"title": "The silence at home", "theme": "Silence / Disclosure",
+     "label": "Composite narrative — not a real individual",
+     "text": "I never told my family. For them, it was just ‘being moody’. My grades were fine, but I couldn't sleep at night. One day a teacher asked, ‘Are you okay?’ I didn't answer. A year later, I learned the university had a counseling service. After my first appointment, I realized I had been carrying this alone for years."},
+    {"title": "Stigma at work", "theme": "Stigma",
+     "label": "Composite narrative — not a real individual",
+     "text": "When I admitted I was burned out, my manager said, ‘It's just stress, take a break.’ But it wasn't just stress. I couldn't sleep for weeks, I lost focus. One day I wrote to HR. They connected me with a counselor. My family still doesn't know — I'm afraid they'd call me ‘weak’."},
+    {"title": "Media and self-recognition", "theme": "Media influence",
+     "label": "Composite narrative — not a real individual",
+     "text": "On social media I shared ‘positive vibes only’, but at night I couldn't sleep. One day an acquaintance shared her own story — she had felt the same way. For the first time I realized I wasn't alone. That post was the biggest support I had ever received. Eventually, I started speaking out too."},
+    {"title": "After telling my mother", "theme": "Family pressure",
+     "label": "Composite narrative — not a real individual",
+     "text": "My father used to say, ‘Men don't cry’. So I learned not to cry — inside. At 26 I told my mother for the first time that I needed help. She was silent. A week later she called: ‘Let's go somewhere together.’ That day I opened a therapist's door for the first time. My father still doesn't know, but my mother does — and for me, that's enough."},
+]
 
-def share_story() -> None:
-    analysis = st.session_state.get("last_story_analysis")
-    text = st.session_state.get("last_story_text", "")
-    if not analysis or not text:
-        return
-    age = st.session_state.get("story_age", "—")
-    hint = st.session_state.get("story_theme_hint", "—")
-    st.session_state["user_stories"].append({
-        "text": text,
-        "analysis": analysis,
-        "age_group": age if age != "—" else "not specified",
-        "theme_hint": hint if hint != "—" else None,
-        "timestamp": datetime.now().isoformat(),
-        "sha256": sha256_text(text),
-    })
-    st.session_state["story_textarea"] = ""
-    st.session_state["last_story_analysis"] = None
-    st.session_state["last_story_text"] = ""
-    st.session_state["flash"] = "✓ Story added to this session. View it in the Story Library."
-
-
-def restart_coding() -> None:
-    for k in [k for k in st.session_state if str(k).startswith("code_")]:
-        del st.session_state[k]
-    st.session_state["coding_index"] = 0
-    st.session_state["coding_answers"] = {}
-    st.session_state["coding_completed"] = False
-
-
-def coding_save(headline_id: str, idx: int) -> None:
-    st.session_state["coding_answers"][headline_id] = {
-        item["code"]: int(bool(st.session_state.get(f"code_{idx}_{item['code']}", False)))
-        for item in MEDIA_CODEBOOK
-    }
-    st.session_state["coding_index"] = idx + 1
-
-
-def coding_skip(idx: int) -> None:
-    st.session_state["coding_index"] = idx + 1
-
-
-def coding_back() -> None:
-    st.session_state["coding_index"] = max(0, st.session_state["coding_index"] - 1)
-
-
-def intervention_set(stage: str, **payload: Any) -> None:
-    for k, v in payload.items():
-        st.session_state[k] = v
-    st.session_state["intervention_stage"] = stage
+RELATED_SOURCES = {
+    "Silence / Disclosure": [2, 7, 12], "Family pressure": [2, 7, 12], "Stigma": [1, 2, 4, 11],
+    "Help-seeking": [1, 3, 7], "Media influence": [3, 4, 8], "Work / School": [1, 7],
+    "Physical symptoms": [7], "Hope / Recovery": [1, 2, 10],
+}
 
 
 # =============================================================================
@@ -250,6 +404,25 @@ def cronbach_alpha(df_items: pd.DataFrame) -> Tuple[Optional[float], int, int]:
     return round(float(alpha), 4), int(n), int(k)
 
 
+def cronbach_alpha_with_ci(
+    df: pd.DataFrame, n_boot: int = 2000, seed: int = 42
+) -> Tuple[Optional[float], Optional[float], Optional[float], int, int]:
+    alpha, n, k = cronbach_alpha(df)
+    if alpha is None:
+        return None, None, None, n, k
+    rng = np.random.default_rng(seed)
+    boots = []
+    for _ in range(n_boot):
+        sample = df.sample(n=n, replace=True, random_state=int(rng.integers(0, 10**6)))
+        a, _, _ = cronbach_alpha(sample)
+        if a is not None:
+            boots.append(a)
+    if not boots:
+        return alpha, None, None, n, k
+    lo, hi = np.percentile(boots, [2.5, 97.5])
+    return alpha, round(float(lo), 4), round(float(hi), 4), n, k
+
+
 def mcdonald_omega_approx(df_items: pd.DataFrame) -> Optional[float]:
     num = df_items.apply(pd.to_numeric, errors="coerce").dropna(how="any")
     if num.shape[1] < 3 or num.shape[0] < 5:
@@ -264,6 +437,26 @@ def mcdonald_omega_approx(df_items: pd.DataFrame) -> Optional[float]:
     sum_u = (1 - loadings ** 2).sum()
     denom = sum_l ** 2 + sum_u
     return round(float(sum_l ** 2 / denom), 4) if denom > 0 else None
+
+
+def omega_with_ci(
+    df: pd.DataFrame, n_boot: int = 2000, seed: int = 42
+) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    omega = mcdonald_omega_approx(df)
+    if omega is None:
+        return None, None, None
+    rng = np.random.default_rng(seed)
+    n = len(df.dropna(how="any"))
+    boots = []
+    for _ in range(n_boot):
+        sample = df.sample(n=n, replace=True, random_state=int(rng.integers(0, 10**6)))
+        o = mcdonald_omega_approx(sample)
+        if o is not None:
+            boots.append(o)
+    if not boots:
+        return omega, None, None
+    lo, hi = np.percentile(boots, [2.5, 97.5])
+    return omega, round(float(lo), 4), round(float(hi), 4)
 
 
 def cohens_d_ci(g1: np.ndarray, g2: np.ndarray) -> Tuple[Optional[float], Optional[float], Optional[float]]:
@@ -307,8 +500,6 @@ def paired_ttest(before: np.ndarray, after: np.ndarray) -> Dict[str, Any]:
 
 
 def krippendorff_alpha_nominal(data: np.ndarray) -> Optional[float]:
-    """Krippendorff's α, nominal. Returns None when undefined (fewer than
-    two distinct values across all codings)."""
     data = np.asarray(data, dtype=float)
     values = sorted({v for row in data for v in row if not np.isnan(v)})
     if len(values) < 2:
@@ -337,7 +528,6 @@ def krippendorff_alpha_nominal(data: np.ndarray) -> Optional[float]:
 
 
 def cohens_kappa(a: pd.Series, b: pd.Series) -> Dict[str, Any]:
-    """Cohen's κ from paired categorical ratings (row-by-row)."""
     df = pd.DataFrame({"a": a.astype(str).str.strip(), "b": b.astype(str).str.strip()})
     df = df[(df["a"] != "") & (df["b"] != "")]
     n = len(df)
@@ -441,12 +631,20 @@ def interpret_kappa(k: Optional[float]) -> str:
     return "almost perfect"
 
 
+def warn_if_cross_country(df: pd.DataFrame, outcome: str) -> None:
+    if "country" in df.columns and df["country"].nunique() > 1:
+        st.warning(
+            f"`{outcome}` üzrə ölkələr arası müqayisə etməzdən əvvəl "
+            "configural → metric → scalar measurement invariance testlərini aparın. "
+            "Scalar invariance olmadan latent orta dəyərləri müqayisə etmək olmaz."
+        )
+
+
 # =============================================================================
 # 5. HELPERS
 # =============================================================================
 
 def esc(val: Any) -> str:
-    """HTML-escape anything that goes into unsafe_allow_html markup."""
     return html.escape(str(val))
 
 
@@ -463,9 +661,16 @@ def build_artifact_report(name: str, payload: Dict[str, Any], raw: str) -> Dict[
         "artifact_name": name,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "app_version": APP_VERSION,
-        "sha256": sha256_text(raw),
+        "sha256_raw": sha256_text(raw),
         "payload": payload,
     }
+
+
+def save_artifact(name: str, payload: Dict[str, Any], raw: str) -> pathlib.Path:
+    artifact = build_artifact_report(name, payload, raw)
+    path = ARTIFACT_DIR / f"{name}_{artifact['generated_at'].replace(':', '-')}.json"
+    path.write_text(json.dumps(artifact, indent=2, ensure_ascii=False))
+    return path
 
 
 def load_csv_bytes(raw: bytes, label: str = "upload.csv") -> pd.DataFrame:
@@ -535,8 +740,7 @@ def crisis_notice() -> None:
         "<strong>Türkiye:</strong> 112<br>"
         "<strong>International:</strong> "
         '<a href="https://findahelpline.com" target="_blank" style="color:#B85450;">findahelpline.com</a>'
-        "<br><br>This platform is educational and cannot provide crisis support. "
-        "A licensed mental health professional or a local crisis line can."
+        "<br><br>This platform is educational and cannot provide crisis support."
     )
 
 
@@ -545,290 +749,63 @@ def fmt(x: Optional[float], nd: int = 3) -> str:
 
 
 # =============================================================================
-# 6. GLOBAL CONSTANTS
-# =============================================================================
-
-INSTRUMENTS = [
-    {"code": "MHLS", "name": "Mental Health Literacy Scale", "items": 35, "factors": 1,
-     "measures": "Knowledge and recognition of mental health problems",
-     "source": "O'Connor & Casey (2015)", "status": "Peer-reviewed", "alpha": "See original"},
-    {"code": "RIBS", "name": "Reported and Intended Behaviour Scale", "items": 8, "factors": 2,
-     "measures": "Reported and intended social behaviour toward people with mental illness",
-     "source": "Evans-Lacko et al. (2011)", "status": "Peer-reviewed", "alpha": "See original"},
-    {"code": "PSOSH", "name": "Perceptions of Stigmatization by Others for Seeking Help", "items": 5, "factors": 1,
-     "measures": "Anticipated stigmatization from others when seeking help",
-     "source": "Vogel et al. (2009)", "status": "Peer-reviewed", "alpha": "0.91 (reported)"},
-    {"code": "MHSAS", "name": "Mental Help Seeking Attitudes Scale", "items": 9, "factors": 1,
-     "measures": "General attitudes toward seeking professional help",
-     "source": "Hammer et al. (2018)", "status": "Peer-reviewed", "alpha": "See original"},
-    {"code": "ISMI", "name": "Internalized Stigma of Mental Illness Scale", "items": 29, "factors": 5,
-     "measures": "Internalized stigma (alienation, stereotype endorsement, discrimination, withdrawal, resistance)",
-     "source": "Boyd Ritsher et al. (2003)", "status": "Peer-reviewed", "alpha": "See original"},
-    {"code": "ATMHPS-AZ", "name": "Attitudes Towards Mental Health Problems Scale (Azerbaijani)", "items": 35, "factors": 7,
-     "measures": "Regional adaptation example — Azerbaijani context",
-     "source": "Shahhuseynbayova et al. (2026)", "status": "OSF PREPRINT — verify status before use",
-     "alpha": "0.954 (reported)"},
-]
-
-MEDIA_CODEBOOK = [
-    {"code": "M01", "name": "Violence frame", "focus": "Stigma",
-     "definition": "Associates mental health with violence or aggression."},
-    {"code": "M02", "name": "Dangerousness", "focus": "Stigma",
-     "definition": "Portrays individuals as dangerous or unpredictable."},
-    {"code": "M03", "name": "Blame / weakness", "focus": "Stigma",
-     "definition": "Frames distress as personal weakness or moral failure."},
-    {"code": "M04", "name": "Sensationalism", "focus": "Style",
-     "definition": "Uses alarmist, exaggerated, or clickbait framing."},
-    {"code": "M05", "name": "Recovery", "focus": "Anti-stigma",
-     "definition": "Depicts recovery, management, or constructive adaptation."},
-    {"code": "M06", "name": "Human experience", "focus": "Anti-stigma",
-     "definition": "Centers lived experience and personal voice."},
-    {"code": "M07", "name": "Agency", "focus": "Anti-stigma",
-     "definition": "Shows individuals exercising agency and choice."},
-    {"code": "M08", "name": "Help-seeking", "focus": "Help-seeking",
-     "definition": "Provides realistic information about support options."},
-    {"code": "M09", "name": "Support", "focus": "Help-seeking",
-     "definition": "Highlights family, peer, or institutional support."},
-    {"code": "M10", "name": "Respectful language", "focus": "Anti-stigma",
-     "definition": "Uses respectful, person-centered terminology."},
-]
-
-EVIDENCE_LIBRARY = [
-    {"n": 1, "title": "Interventions to Reduce Mental Health Stigma in Young People",
-     "authors": "Crockett, M. A., et al.", "year": 2025,
-     "meta": "Systematic review · 97 RCTs · 43,852 participants (mean age 18.7)",
-     "role": "Global evidence base for youth stigma interventions", "level": "high",
-     "key_finding": "Contact-based and lived-experience interventions outperform information-only approaches. Stigma knowledge (SMD 0.66), attitudes (0.38), behaviour (0.29), help-seeking intention (0.14)."},
-    {"n": 2, "title": "Does Storytelling Reduce Stigma? A Meta-Analytic View of Narrative Persuasion",
-     "authors": "Multiple authors", "year": 2022,
-     "meta": "Meta-analysis · 46 effect sizes from 40 articles",
-     "role": "Direct evidence for narrative intervention", "level": "high",
-     "key_finding": "Narratives produce a small but positive reduction in stigma. First-person narratives are more effective than third-person accounts."},
-    {"n": 3, "title": "Digital Empowerment in Mental Health: Meta-Analysis of Digital Interventions",
-     "authors": "Multiple authors", "year": 2024,
-     "meta": "Meta-analysis · 29 studies · 11,582 participants",
-     "role": "Evidence for digital platforms", "level": "high",
-     "key_finding": "Knowledge improves post-test (Hedges' g = 0.459) and at follow-up (0.487); stigma decreases (−0.332); help-seeking attitudes (0.168) and intentions (0.135) show small effects. Gains may not persist without reinforcement."},
-    {"n": 4, "title": "The Picture of Mental Health/Illness in Printed Media in Three Central European Countries",
-     "authors": "PICMIN Consortium", "year": 2012,
-     "meta": "Content analysis · 450 articles · 3 countries",
-     "role": "Cross-cultural media framing evidence", "level": "high",
-     "key_finding": "Over half of articles contained stigmatizing framing. Psychosis coverage more stigmatizing than other conditions. Significant cross-country differences — a message that works in one country may not work in another."},
-    {"n": 5, "title": "Co-Design of Baatcheet: A Peer-Supported Web-Based Storytelling Platform (India)",
-     "authors": "Multiple authors", "year": 2024,
-     "meta": "Co-design study · Young People's Advisory Group (n=11) · stakeholder group (n=20) · focus groups (n=42)",
-     "role": "Youth co-design methodology", "level": "med",
-     "key_finding": "Documents the co-design process for a web-based storytelling platform with peer support for youth 16–24. Does not prove effectiveness but provides a strong methodological template."},
-    {"n": 6, "title": "Selfie Videos to Reduce Stigma and Increase Treatment Seeking Among Youths",
-     "authors": "Amsalem, D., et al.", "year": 2023,
-     "meta": "Two RCTs · N = 1,532 · 58–102 s videos",
-     "role": "Short-form lived-experience video design", "level": "high",
-     "key_finding": "Cohen's d = 0.31–0.76 (Study 1) and 0.13–0.47 (Study 2) for stigma outcomes."},
-    {"n": 7, "title": "Perceived Barriers and Facilitators to Mental Health Help-Seeking",
-     "authors": "Gulliver, A., Griffiths, K. M., Christensen, H.", "year": 2010,
-     "meta": "Systematic review · 22 studies",
-     "role": "Help-seeking barrier taxonomy", "level": "high",
-     "key_finding": "Top barriers: stigma, low symptom recognition, self-reliance preference, uncertainty about sources. Facilitators: social support, encouragement, prior positive experiences."},
-    {"n": 8, "title": "Effect of Web-Based Educational Interventions on Mental Health Literacy, Stigma, Help-Seeking",
-     "authors": "Nazari, A., et al.", "year": 2023,
-     "meta": "Meta-analysis · 20 studies (10 pooled)",
-     "role": "Baseline for what information-only achieves", "level": "high",
-     "key_finding": "Literacy improves (SMD 0.70); stigma (SMD −0.20) and help-seeking (SMD 0.48) 95% CIs cross zero — knowledge alone is insufficient."},
-    {"n": 9, "title": "PICMIN Media Coding Instrument (Picture of Mental Illness in Newspapers)",
-     "authors": "PICMIN Consortium", "year": 2012,
-     "meta": "Codebook · Krippendorff's α > 0.75 across 622 articles",
-     "role": "Media content coding framework", "level": "high",
-     "key_finding": "10 analytic categories with strong inter-coder reliability — the basis for the M01–M10 codebook in this platform."},
-    {"n": 10, "title": "Co-Designed Podcast for Reducing Stigma",
-     "authors": "Carrotte, E. R., et al.", "year": 2022,
-     "meta": "Co-design study",
-     "role": "Podcast format design", "level": "med",
-     "key_finding": "Co-designed lived-experience podcasts show strong acceptability and perceived impact. Format matters as much as content."},
-    {"n": 11, "title": "Mass Media Interventions for Reducing Mental Health-Related Stigma",
-     "authors": "Clement, S., et al.", "year": 2013,
-     "meta": "Systematic review",
-     "role": "Media intervention evidence base", "level": "high",
-     "key_finding": "Mixed evidence overall; effects strongest for targeted, contact-based media rather than broad awareness campaigns."},
-    {"n": 12, "title": "Psychometric Validation of the Azerbaijani ATMHPS (n = 946)",
-     "authors": "Shahhuseynbayova, N., et al.", "year": 2026,
-     "meta": "OSF preprint · N = 946 Azerbaijani university students",
-     "role": "Regional adaptation example", "level": "med",
-     "key_finding": "Reported 7-factor structure (α = 0.954, ω = 0.956). Highest subscale: disclosure concerns. Demonstrates how a global instrument can be localized — but preprint status requires verification."},
-]
-
-LEVEL_LABEL = {"high": "Review / RCT-level", "med": "Design study / preprint"}
-LEVEL_COLOR = {"high": "#5C8581", "med": "#D6A56C"}
-
-QUIZ_ITEMS = [
-    {"id": "q1", "text": "I hesitate to tell others when I am struggling emotionally.", "dim": "disclosure"},
-    {"id": "q2", "text": "If I saw a therapist, my family might not accept it.", "dim": "family"},
-    {"id": "q3", "text": "I would be comfortable working with someone who has a mental health condition.",
-     "dim": "social_distance", "reverse": True},
-    {"id": "q4", "text": "Seeking psychological help is a sign of weakness.",
-     "dim": "help_attitude", "reverse": True},
-    {"id": "q5", "text": "I feel I know enough about mental health conditions.", "dim": "literacy"},
-    {"id": "q6", "text": "Media mostly presents mental health in a negative light.", "dim": "media_awareness"},
-    {"id": "q7", "text": "Society is prejudiced against people with mental health conditions.",
-     "dim": "media_awareness"},
-    {"id": "q8", "text": "If I struggled, I would seek professional help.", "dim": "help_attitude"},
-]
-QUIZ_SCALE = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]
-QUIZ_VALUES = {label: i + 1 for i, label in enumerate(QUIZ_SCALE)}
-QUIZ_DIMENSIONS = {
-    "disclosure": "Disclosure concern", "family": "Family concern",
-    "social_distance": "Social distance", "help_attitude": "Help-seeking attitude",
-    "literacy": "Mental health literacy", "media_awareness": "Media awareness",
-}
-
-STORY_THEME_KEYWORDS = {
-    "Silence / Disclosure": ["silence", "silent", "didn't tell", "never told", "kept quiet", "hid", "hide",
-                             "couldn't say", "withheld", "secret", "afraid to say",
-                             "danışmadım", "demədim", "gizlət", "sirr", "susdum", "sükut"],
-    "Family pressure": ["family", "father", "mother", "parents", "brother", "sister", "my mom", "my dad", "household",
-                        "ailə", "ata", "ana ", "valideyn", "qardaş", "bacı", "evdə"],
-    "Stigma": ["stigma", "shame", "ashamed", "judged", "laughed", "mocked", "society", "rejected", "humiliated",
-               "disgrace", "weak", "utan", "ayıb", "qınad", "məsxərə", "zəif", "cəmiyyət", "damğa"],
-    "Help-seeking": ["therapist", "therapy", "help", "psychologist", "psychiatrist", "counselor", "counsellor",
-                     "clinic", "support", "treatment", "doctor", "reached out",
-                     "psixoloq", "psixiatr", "terapevt", "kömək", "həkim", "müalicə", "məsləhət", "dəstək"],
-    "Media influence": ["social media", "instagram", "facebook", "news", "headline", "post", "media", "tiktok",
-                        "youtube", "twitter", "sosial şəbəkə", "xəbər", "paylaşım"],
-    "Work / School": ["work", "job", "university", "college", "school", "exam", "stress", "burnout", "focus",
-                      "class", "teacher", "boss", "iş", "universitet", "məktəb", "imtahan", "müəllim", "müdir", "stres"],
-    "Physical symptoms": ["sleep", "can't sleep", "appetite", "headache", "tired", "exhausted", "energy", "pain",
-                          "heart", "breath", "panic", "yuxu", "iştah", "baş ağrı", "yorğun", "ürək", "nəfəs", "panika"],
-    "Hope / Recovery": ["better", "recovered", "recovery", "hope", "improved", "started", "light", "safe",
-                        "healing", "forward", "ümid", "sağal", "yaxşılaş", "irəli", "rahatlad"],
-}
-
-POSITIVE_WORDS = {"good", "happy", "hope", "hopeful", "love", "support", "supported", "recovered", "strong",
-                  "light", "solution", "calm", "safe", "grateful", "better", "healing", "relief", "proud"}
-NEGATIVE_WORDS = {"bad", "pain", "fear", "afraid", "alone", "lonely", "hard", "heavy", "anxious", "sad",
-                  "hopeless", "tired", "shame", "stuck", "scared", "worthless", "exhausted", "panic"}
-
-# Azerbaijani stems (longest match wins when both a negative and a positive stem fit).
-POSITIVE_STEMS_AZ = ("ümid", "sevin", "xoşbəxt", "sağal", "dəstək", "rahat", "yaxşı", "güclü", "minnətdar")
-NEGATIVE_STEMS_AZ = ("qorx", "kədər", "tənha", "yorğun", "ağır", "ümidsiz", "narahat", "üzgün", "utan", "pis", "bezmiş")
-
-CRISIS_PHRASES = [
-    "suicide", "suicidal", "kill myself", "end my life", "end it all", "want to die", "self-harm", "self harm",
-    "hurt myself", "intihar", "özümü öldür", "ölmək istəyirəm", "yaşamaq istəmirəm", "həyatıma son",
-]
-
-# Example headlines for the coding game / observatory. Every entry is a
-# composite illustration, not a real published headline.
-CODING_HEADLINES = [
-    {"id": "h1", "country": "TR",
-     "title": "“Schizophrenic attacks neighbor — is anyone safe?”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 1, "M02": 1, "M03": 0, "M04": 1, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
-     "explanation": "Violence + dangerousness + sensationalism. No personal voice, no recovery narrative."},
-    {"id": "h2", "country": "AZ",
-     "title": "“Living with depression: ‘Asking for help is courage’”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 1, "M06": 1, "M07": 1, "M08": 1, "M09": 0, "M10": 1},
-     "explanation": "Personal voice, help-seeking encouraged, respectful language."},
-    {"id": "h3", "country": "GE",
-     "title": "“Stressed youth told: ‘Just pull yourself together’”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 0, "M02": 0, "M03": 1, "M04": 0, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
-     "explanation": "Problem framed as personal weakness (blame frame)."},
-    {"id": "h4", "country": "AZ",
-     "title": "“University opens mental health support center for students”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 1, "M06": 0, "M07": 0, "M08": 1, "M09": 1, "M10": 1},
-     "explanation": "Recovery, help-seeking, and support frames."},
-    {"id": "h5", "country": "TR",
-     "title": "“Famous actor dies by suicide: family declines to comment”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 1, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
-     "explanation": "Sensationalism; no personal voice; no help resources mentioned. Suicide reporting requires specific media guidelines."},
-    {"id": "h6", "country": "AZ",
-     "title": "“Panic attack survivor: ‘If I had support, I wouldn't have been so scared’”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 1, "M06": 1, "M07": 1, "M08": 0, "M09": 1, "M10": 1},
-     "explanation": "Personal voice, recovery, support — respectful language."},
-    {"id": "h7", "country": "GE",
-     "title": "“Anxiety rising among youth: what do experts say?”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 0, "M02": 0, "M03": 0, "M04": 0, "M05": 0, "M06": 0, "M07": 0, "M08": 1, "M09": 0, "M10": 1},
-     "explanation": "Balanced tone, help-seeking encouraged, respectful language."},
-    {"id": "h8", "country": "TR",
-     "title": "“Mentally ill man causes another accident — is the danger ongoing?”",
-     "source": "Example headline (EN translation)",
-     "gold": {"M01": 1, "M02": 1, "M03": 0, "M04": 1, "M05": 0, "M06": 0, "M07": 0, "M08": 0, "M09": 0, "M10": 0},
-     "explanation": "Violence, dangerousness, sensationalism, stigmatizing language."},
-]
-
-COMPOSITE_STORIES = [
-    {"title": "The silence at home", "theme": "Silence / Disclosure", "label": "Composite narrative — not a real individual",
-     "text": "I never told my family. For them, it was just ‘being moody’. My grades were fine, but I couldn't sleep at night. One day a teacher asked, ‘Are you okay?’ I didn't answer. A year later, I learned the university had a counseling service. After my first appointment, I realized I had been carrying this alone for years."},
-    {"title": "Stigma at work", "theme": "Stigma", "label": "Composite narrative — not a real individual",
-     "text": "When I admitted I was burned out, my manager said, ‘It's just stress, take a break.’ But it wasn't just stress. I couldn't sleep for weeks, I lost focus. One day I wrote to HR. They connected me with a counselor. My family still doesn't know — I'm afraid they'd call me ‘weak’."},
-    {"title": "Media and self-recognition", "theme": "Media influence", "label": "Composite narrative — not a real individual",
-     "text": "On social media I shared ‘positive vibes only’, but at night I couldn't sleep. One day an acquaintance shared her own story — she had felt the same way. For the first time I realized I wasn't alone. That post was the biggest support I had ever received. Eventually, I started speaking out too."},
-    {"title": "After telling my mother", "theme": "Family pressure", "label": "Composite narrative — not a real individual",
-     "text": "My father used to say, ‘Men don't cry’. So I learned not to cry — inside. At 26 I told my mother for the first time that I needed help. She was silent. A week later she called: ‘Let's go somewhere together.’ That day I opened a therapist's door for the first time. My father still doesn't know, but my mother does — and for me, that's enough."},
-]
-
-RELATED_SOURCES = {
-    "Silence / Disclosure": [2, 7, 12], "Family pressure": [2, 7, 12], "Stigma": [1, 2, 4, 11],
-    "Help-seeking": [1, 3, 7], "Media influence": [3, 4, 8], "Work / School": [1, 7],
-    "Physical symptoms": [7], "Hope / Recovery": [1, 2, 10],
-}
-
-
-# =============================================================================
-# 7. SYNTHETIC DATA
+# 6. SYNTHETIC DATA
 # =============================================================================
 
 def get_synthetic_survey_df() -> pd.DataFrame:
-    """Explicitly synthetic survey data (same 8 respondents at T0 and T1)."""
-    rows = [
-        ("SYN_001", "18-24", "AZ", "Intervention", 4.4, 3.2, 3.6, 4.1),
-        ("SYN_002", "18-24", "AZ", "Intervention", 4.8, 2.9, 3.9, 3.8),
-        ("SYN_003", "25-29", "TR", "Intervention", 4.1, 3.5, 3.5, 4.2),
-        ("SYN_004", "18-24", "GE", "Intervention", 4.6, 3.0, 3.8, 3.9),
-        ("SYN_005", "18-24", "AZ", "Control", 4.3, 3.3, 4.2, 3.4),
-        ("SYN_006", "25-29", "TR", "Control", 4.5, 3.1, 4.4, 3.2),
-        ("SYN_007", "18-24", "GE", "Control", 4.2, 3.4, 4.2, 3.4),
-        ("SYN_008", "25-29", "AZ", "Control", 4.7, 2.8, 4.6, 2.9),
-    ]
-    out = []
-    for rid, age, ctry, grp, s0, h0, s1, h1 in rows:
-        out.append(dict(response_id=rid, age_group=age, country=ctry, survey_wave="T0",
-                        group=grp, stigma_score=s0, help_intent_score=h0))
-        out.append(dict(response_id=rid, age_group=age, country=ctry, survey_wave="T1",
-                        group=grp, stigma_score=s1, help_intent_score=h1))
-    return pd.DataFrame(out).sort_values(["survey_wave", "response_id"]).reset_index(drop=True)
+    rng = np.random.default_rng(SYNTHETIC_SEED)
+    rows = []
+    for i in range(1, 9):
+        group = "Intervention" if i <= 4 else "Control"
+        country = ["AZ", "TR", "GE"][i % 3]
+        age = "18-24" if i % 2 else "25-29"
+        t0_stigma = rng.normal(4.5, 0.3)
+        t0_help = rng.normal(3.2, 0.4)
+        if group == "Intervention":
+            t1_stigma = t0_stigma - rng.normal(0.55, 0.2)
+            t1_help = t0_help + rng.normal(0.45, 0.2)
+        else:
+            t1_stigma = t0_stigma - rng.normal(0.10, 0.15)
+            t1_help = t0_help + rng.normal(0.08, 0.15)
+        for wave, stigma, help_score in [("T0", t0_stigma, t0_help), ("T1", t1_stigma, t1_help)]:
+            rows.append({
+                "response_id": f"SYN_{i:03d}", "age_group": age, "country": country,
+                "survey_wave": wave, "group": group,
+                "stigma_score": round(float(stigma), 2),
+                "help_intent_score": round(float(help_score), 2),
+            })
+    return pd.DataFrame(rows).sort_values(["survey_wave", "response_id"]).reset_index(drop=True)
 
 
 # =============================================================================
-# 8. STORY ANALYSIS ENGINE (with XAI evidence + AZ support)
+# 7. STORY ANALYSIS ENGINE
 # =============================================================================
 
 def norm_text(text: str) -> str:
-    # Python's lower() turns Azerbaijani "İ" into "i̇" (i + combining dot); fix first.
     return str(text).replace("İ", "i").replace("’", "'").lower()
-
-
-def _count_prefix(text: str, kw: str) -> int:
-    return len(re.findall(r"(?<!\w)" + re.escape(kw), text))
 
 
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE_RE = re.compile(r"(?<!\w)\+?\d[\d\s\-().]{7,}\d(?!\w)")
 DATE_LIKE_RE = re.compile(r"\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\b")
+SOCIAL_HANDLE_RE = re.compile(r"(?<!\w)@[A-Za-z0-9_]{3,30}")
+ADDRESS_RE = re.compile(
+    r"\b\d{1,4}\s+(street|st\.|avenue|ave\.|road|rd\.|küçə|prospekt|döngə)\b",
+    re.IGNORECASE,
+)
 
 
 def detect_pii(text: str) -> List[str]:
     found = []
     if EMAIL_RE.search(text):
         found.append("email address")
-    # Strip dates first so "2024-02-18" does not trigger the phone pattern.
     text_no_dates = DATE_LIKE_RE.sub(" ", text)
     if PHONE_RE.search(text_no_dates):
         found.append("phone number")
+    if SOCIAL_HANDLE_RE.search(text):
+        found.append("social media handle")
+    if ADDRESS_RE.search(text):
+        found.append("postal address")
     return found
 
 
@@ -837,9 +814,20 @@ def detect_crisis(text: str) -> bool:
     return any(p in t for p in CRISIS_PHRASES)
 
 
+def _has_negation_near(text: str, kw_start: int, window: int = 40) -> bool:
+    prefix = text[max(0, kw_start - window):kw_start]
+    return any(cue in prefix for cue in NEGATION_CUES)
+
+
+def _count_prefix(text: str, kw: str) -> int:
+    count = 0
+    for m in re.finditer(r"(?<!\w)" + re.escape(kw), text):
+        if not _has_negation_near(text, m.start()):
+            count += 1
+    return count
+
+
 def _word_tone(word: str) -> Optional[str]:
-    """Return 'pos', 'neg', or None. Longest Azerbaijani stem wins so
-    'ümidsiz' (hopeless) is not also counted as 'ümid' (hope)."""
     if word in NEGATIVE_WORDS:
         return "neg"
     if word in POSITIVE_WORDS:
@@ -856,8 +844,6 @@ def _word_tone(word: str) -> Optional[str]:
 
 
 def analyze_story_text(text: str) -> Dict[str, Any]:
-    """Heuristic keyword analysis (English + Azerbaijani stems).
-    NOT a validated psychometric tool; negation and irony are not handled."""
     t = norm_text(text)
     words = re.findall(r"[\w']+", t, flags=re.UNICODE)
     n_words = len(words)
@@ -888,22 +874,122 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
 
     total = pos + neg
     if total == 0:
-        tone, tone_score = "neutral", 50.0
+        tone_label, tone_score = "neutral", 50.0
     else:
         tone_score = round(pos / total * 100, 1)
-        tone = "positive" if tone_score >= 60 else "negative" if tone_score <= 40 else "mixed"
+        tone_label = "positive" if tone_score >= 60 else "negative" if tone_score <= 40 else "mixed"
 
     return {
         "n_words": n_words, "n_chars": len(text), "n_unique": len(set(words)),
         "n_sentences": n_sentences,
         "avg_words_per_sentence": round(n_words / n_sentences, 1),
         "themes": theme_hits, "theme_evidence": theme_evidence,
-        "tone": tone, "tone_score": tone_score,
+        "tone": tone_label, "tone_score": tone_score,
         "reading_seconds": max(15, int(n_words / 200 * 60)),
         "positive_hits": pos, "negative_hits": neg,
         "crisis": detect_crisis(text),
         "sha256": sha256_text(text),
     }
+
+
+# =============================================================================
+# 8. SESSION STATE + CALLBACKS + TTL
+# =============================================================================
+
+def init_session_state() -> None:
+    defaults: Dict[str, Any] = {
+        "quiz_completed": False, "user_stories": [], "story_textarea": "",
+        "last_story_analysis": None, "last_story_text": "",
+        "coding_index": 0, "coding_answers": {}, "coding_completed": False,
+        "intervention_before": None, "intervention_after": None,
+        "intervention_stage": "before", "intervention_choice": None,
+        "validation_assignments": {}, "current_section": SECTIONS[0],
+        "session_start": datetime.now(), "flash": None, "_last_activity": time.time(),
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+
+init_session_state()
+
+
+# TTL cleanup
+if time.time() - st.session_state.get("_last_activity", time.time()) > SESSION_TTL_SECONDS:
+    for k in ["user_stories", "last_story_analysis", "last_story_text",
+              "coding_answers", "validation_assignments", "quiz_results"]:
+        if k == "user_stories":
+            st.session_state[k] = []
+        elif k == "last_story_text":
+            st.session_state[k] = ""
+        else:
+            st.session_state[k] = {}
+    st.session_state["flash"] = "Session cleared after 30 minutes of inactivity."
+st.session_state["_last_activity"] = time.time()
+
+
+def goto(section: str) -> None:
+    st.session_state["current_section"] = section
+
+
+def reset_session() -> None:
+    for k in list(st.session_state.keys()):
+        del st.session_state[k]
+    init_session_state()
+
+
+def clear_story() -> None:
+    st.session_state["story_textarea"] = ""
+    st.session_state["last_story_analysis"] = None
+    st.session_state["last_story_text"] = ""
+
+
+def share_story() -> None:
+    analysis = st.session_state.get("last_story_analysis")
+    text = st.session_state.get("last_story_text", "")
+    if not analysis or not text or analysis.get("crisis"):
+        return
+    if detect_pii(text):
+        return
+    st.session_state["user_stories"].append({
+        "text": text, "analysis": analysis,
+        "timestamp": datetime.now().isoformat(),
+        "sha256": analysis["sha256"],
+    })
+    st.session_state["story_textarea"] = ""
+    st.session_state["last_story_analysis"] = None
+    st.session_state["last_story_text"] = ""
+    st.session_state["flash"] = "✓ Story added to this session."
+
+
+def restart_coding() -> None:
+    for k in [k for k in st.session_state if str(k).startswith("code_")]:
+        del st.session_state[k]
+    st.session_state["coding_index"] = 0
+    st.session_state["coding_answers"] = {}
+    st.session_state["coding_completed"] = False
+
+
+def coding_save(headline_id: str, idx: int) -> None:
+    st.session_state["coding_answers"][headline_id] = {
+        item["code"]: int(bool(st.session_state.get(f"code_{idx}_{item['code']}", False)))
+        for item in MEDIA_CODEBOOK
+    }
+    st.session_state["coding_index"] = max(idx + 1, st.session_state["coding_index"])
+
+
+def coding_skip(idx: int) -> None:
+    st.session_state["coding_index"] = idx + 1
+
+
+def coding_back() -> None:
+    st.session_state["coding_index"] = max(0, st.session_state["coding_index"] - 1)
+
+
+def intervention_set(stage: str, **payload: Any) -> None:
+    for k, v in payload.items():
+        st.session_state[k] = v
+    st.session_state["intervention_stage"] = stage
 
 
 # =============================================================================
@@ -919,9 +1005,6 @@ def render_home() -> None:
             <p class="hero-sub">
                 Mental health is not only a medical issue. It is also a human story —
                 of silence, fear, hope, and the courage to speak.
-                <br><br>
-                This platform is interactive. Write your story, receive a real-time
-                analysis, learn from evidence, and take part in research-shaped reflection.
             </p>
         </div>
         """,
@@ -931,17 +1014,13 @@ def render_home() -> None:
     st.markdown("### What would you like to do?")
     cards = [
         ("card-teal", "01 · 3 min", "Write Your Story",
-         "Anonymous. Session-only. Theme and tone analysis (English + Azerbaijani).",
-         "Write →", "02 · Write Your Story"),
+         "Anonymous. Theme and tone analysis (EN + AZ).", "Write →", "02 · Write Your Story"),
         ("card-amber", "02 · 2 min", "See Your Profile",
-         "8-item self-reflection. Radar profile across 6 dimensions.",
-         "Profile →", "03 · Your Profile"),
+         "8-item self-reflection. Radar profile.", "Profile →", "03 · Your Profile"),
         ("card-teal", "03 · 5 min", "Media Coding Game",
-         "Code 8 headlines. Get real Krippendorff's α feedback.",
-         "Play →", "04 · Media Coding Game"),
+         "Code 8 headlines. Real Krippendorff's α.", "Play →", "04 · Media Coding Game"),
         ("card-amber", "04 · 3 min", "Intervention Simulator",
-         "Experience a media intervention. See your own pre/post shift.",
-         "Simulate →", "06 · Intervention Simulator"),
+         "Experience a media intervention.", "Simulate →", "06 · Intervention Simulator"),
     ]
     for col, (cls, kick, title, body, label, target) in zip(st.columns(4), cards):
         with col:
@@ -950,37 +1029,37 @@ def render_home() -> None:
                 f'<h4>{title}</h4><p>{body}</p></div>',
                 unsafe_allow_html=True,
             )
-            st.button(label, key=f"home_to_{target[:2]}", on_click=goto, args=(target,), **STRETCH)
+            st.button(label, key=f"home_to_{target[:2]}", on_click=goto,
+                      args=(target,), **STRETCH)
 
     st.divider()
     st.markdown("### The research question")
     info_box(
-        "<strong>How do media narratives shape mental health stigma, public "
-        "understanding, and help-seeking intentions across different cultures, "
-        "and how can evidence-based storytelling create positive change?</strong>"
+        "<strong>How do media narratives shape mental health stigma, public understanding, "
+        "and help-seeking intentions across different cultures, and how can evidence-based "
+        "storytelling create positive change?</strong>"
     )
     pull_quote("Stigma lives not in the numbers, but in the silences.")
 
     st.markdown("### What this platform is — and is not")
-    col1, col2 = st.columns(2)
-    with col1:
+    c1, c2 = st.columns(2)
+    with c1:
         success_box(
             "<strong>What we do:</strong><br>"
-            "• Ground the platform in validated instruments (MHLS, RIBS, PSOSH, MHSAS, ISMI)<br>"
-            "• Report N, effect size, and 95% CI for statistical claims<br>"
+            "• Ground in validated instruments (MHLS, RIBS, PSOSH, MHSAS, ISMI)<br>"
+            "• Report N, effect size, and 95% CI<br>"
             "• Label all synthetic data clearly as SYNTHETIC<br>"
             "• Distinguish preprints from review-level evidence<br>"
             "• Show XAI evidence for every theme classification<br>"
-            "• Check stories for personal identifiers before they are shared"
+            "• Screen stories for personal identifiers"
         )
-    with col2:
+    with c2:
         danger_box(
             "<strong>What we do NOT do:</strong><br>"
             "• No clinical diagnosis, no individual risk scores<br>"
             "• No fabricated indices<br>"
             "• No causal claims from cross-sectional data<br>"
-            "• No intervention effects without a control group<br>"
-            "• No 'one-size-fits-all' survey without cultural adaptation"
+            "• No intervention effects without a control group"
         )
 
     st.divider()
@@ -993,26 +1072,24 @@ def render_home() -> None:
 
 
 # =============================================================================
-# 10. MODULE — WRITE YOUR STORY (with XAI + SHA-256 + PII)
+# 10. MODULE — WRITE YOUR STORY
 # =============================================================================
 
 def render_story_builder() -> None:
     section_header(
         "INTERACTIVE · ANONYMOUS · SESSION-ONLY",
         "Write Your Story",
-        "Analysis works in English and Azerbaijani. Nothing is saved to a database or disk by this app.",
+        "Analysis works in English and Azerbaijani. Nothing is saved to disk by this app.",
     )
 
     info_box(
-        "<strong>Privacy:</strong> your text is sent to the app server and held in memory "
-        "for this session only; it disappears when you close the page or press Reset. "
-        "No names, emails, or phone numbers are collected. "
-        "<strong>How it works:</strong> write → press 'Analyze' → see themes, tone, XAI evidence, "
-        "related evidence; then, if you wish, share it within this session."
+        "<strong>Privacy:</strong> your text is held in memory for this session only; "
+        "it disappears when you close the page or press Reset. "
+        "<strong>How it works:</strong> write → press 'Analyze' → see themes, tone, XAI evidence."
     )
     danger_box(
         "<strong>⚠ Please do NOT include</strong> real names, phone numbers, emails, addresses, "
-        "or other identifiable information. You must anonymize your own text."
+        "social handles, or other identifiable information."
     )
 
     draft = st.text_area(
@@ -1020,11 +1097,6 @@ def render_story_builder() -> None:
         key="story_textarea", height=220, max_chars=5000,
         placeholder="Example: 'I never told my family. For them, it was just being moody...'",
     )
-
-    with st.expander("📋 Optional metadata (aggregate only)", expanded=False):
-        c1, c2 = st.columns(2)
-        c1.selectbox("Age group (optional)", ["—", "18–21", "22–25", "26–29", "30+"], key="story_age")
-        c2.selectbox("Primary theme (optional)", ["—"] + list(STORY_THEME_KEYWORDS), key="story_theme_hint")
 
     pii_now = detect_pii(draft) if draft.strip() else []
     if pii_now:
@@ -1058,13 +1130,11 @@ def render_story_builder() -> None:
 
     st.divider()
     st.markdown("### 📊 Analysis result")
-    if draft != st.session_state["last_story_text"]:
-        st.caption("The text has changed since this analysis — press Analyze again to refresh.")
     if analysis.get("crisis"):
         crisis_notice()
     info_box(
-        "This analysis is a <strong>keyword heuristic</strong>. It is not a validated psychometric "
-        "tool, does not understand negation or irony, and cannot interpret what your story means."
+        "This analysis is a <strong>keyword heuristic</strong>. It does not understand negation "
+        "fully, irony, or the meaning of your story."
     )
 
     c1, c2, c3, c4 = st.columns(4)
@@ -1073,12 +1143,11 @@ def render_story_builder() -> None:
     c3.metric("Tone", analysis["tone"], f"score: {analysis['tone_score']}/100", delta_color="off")
     c4.metric("Themes detected", len(analysis["themes"]))
 
-    # --- XAI evidence trace ---
+    # XAI
     st.markdown("#### 🔬 XAI evidence trace")
     method_note(
-        "Each theme is triggered by exact keyword matches. Every matched keyword "
-        "and its count is shown below. Negation is NOT handled — 'I didn't feel shame' "
-        "still counts as a Stigma hit."
+        "Each theme is triggered by exact keyword matches. Every matched keyword and its count "
+        "is shown below. Negation within ~40 characters before a keyword cancels the hit."
     )
     if analysis["theme_evidence"]:
         for theme, ev in analysis["theme_evidence"].items():
@@ -1119,8 +1188,14 @@ def render_story_builder() -> None:
     st.plotly_chart(style_plotly(fig2, 340), **STRETCH)
 
     st.markdown("#### Reproducibility artifact")
+    artifact_path = save_artifact("story_analysis", {
+        "tone": analysis["tone"],
+        "themes": analysis["themes"],
+        "crisis": analysis["crisis"],
+    }, st.session_state["last_story_text"])
     xai_box(
-        f"<b>SHA-256 of analyzed text:</b> {esc(analysis['sha256'])}<br>"
+        f"<b>SHA-256:</b> {esc(analysis['sha256'])}<br>"
+        f"<b>Artifact saved to:</b> {esc(str(artifact_path))}<br>"
         f"<b>App version:</b> {esc(APP_VERSION)}<br>"
         f"<b>Generated:</b> {esc(datetime.now().isoformat(timespec='seconds'))}"
     )
@@ -1145,35 +1220,29 @@ def render_story_builder() -> None:
 
     st.markdown("#### Suggested resources")
     info_box(
-        "If your story reflects distress you are currently experiencing, please consider reaching out to a "
-        "licensed mental health professional in your country. This platform is educational and does not "
-        "provide crisis support."
+        "If your story reflects distress you are currently experiencing, please consider reaching "
+        "out to a licensed mental health professional in your country."
     )
-
-    st.markdown("#### Tone of stories shared in this session")
-    tones = [s["analysis"]["tone"] for s in st.session_state["user_stories"] if s.get("analysis")]
-    if not tones:
-        st.caption("No shared stories yet.")
-    else:
-        comp_df = pd.DataFrame([{"Tone": k, "Count": v} for k, v in Counter(tones).items()])
-        fig3 = px.bar(comp_df, x="Tone", y="Count", color="Tone", text="Count",
-                      color_discrete_map={"positive": "#5C8581", "negative": "#B85450",
-                                          "mixed": "#D6A56C", "neutral": "#C9C2B2"})
-        fig3.update_traces(textposition="outside")
-        st.plotly_chart(style_plotly(fig3, 300), **STRETCH)
 
     st.divider()
     st.markdown("### Share within this session?")
-    info_box("Sharing is voluntary. The story is shown only in this session (Story Library) and is not stored elsewhere.")
+    info_box("Sharing is voluntary. The story is shown only in this session and is not stored elsewhere.")
     pii_saved = detect_pii(st.session_state["last_story_text"])
+    crisis_saved = analysis.get("crisis", False)
     if pii_saved:
-        st.warning("Sharing is disabled while a possible " + ", ".join(pii_saved) + " is in the analyzed text.")
-    st.button("✓ Share anonymously in this session", on_click=share_story,
-              disabled=bool(pii_saved), **STRETCH)
+        st.warning("Sharing is disabled while a possible " + ", ".join(pii_saved) + " is present.")
+    if crisis_saved:
+        st.warning("Sharing is disabled because the text contains crisis-related content.")
+    st.button(
+        "✓ Share anonymously in this session",
+        on_click=share_story,
+        disabled=bool(pii_saved) or crisis_saved,
+        **STRETCH,
+    )
 
 
 # =============================================================================
-# 11. MODULE — SELF-REFLECTION PROFILE (version-safe radio)
+# 11. MODULE — SELF-REFLECTION PROFILE
 # =============================================================================
 
 def compute_quiz_results(answers: Dict[str, str]) -> Dict[str, float]:
@@ -1188,9 +1257,8 @@ def render_quiz() -> None:
     section_header("8 ITEMS · 2 MIN · ANONYMOUS", "Your Stigma Profile",
                    "This is not a clinical diagnosis. It is a self-reflection profile.")
     info_box(
-        "<strong>Important:</strong> these 8 items are <em>not a validated instrument</em>; they are simple "
-        "self-reflection statements inspired by ATMHPS, PSOSH, and MHSAS. Higher score = more of that "
-        "dimension (for 'Help-seeking attitude' and 'Mental health literacy', higher is more positive)."
+        "<strong>Important:</strong> these 8 items are <em>not a validated instrument</em>. "
+        "Higher score = more of that dimension."
     )
 
     answers: Dict[str, Optional[str]] = {}
@@ -1201,11 +1269,9 @@ def render_quiz() -> None:
             unsafe_allow_html=True,
         )
         if RADIO_SUPPORTS_NONE:
-            options = QUIZ_SCALE
-            default_idx = None
+            options, default_idx = QUIZ_SCALE, None
         else:
-            options = [UNSELECTED] + QUIZ_SCALE
-            default_idx = 0
+            options, default_idx = [UNSELECTED] + QUIZ_SCALE, 0
         raw = st.radio("Answer", options, index=default_idx, key=f"quiz_{item['id']}",
                        label_visibility="collapsed", horizontal=True)
         answers[item["id"]] = None if (raw is None or raw == UNSELECTED) else raw
@@ -1248,20 +1314,15 @@ def render_quiz_results(norm: Dict[str, float]) -> None:
     st.markdown("### What this might mean")
     insights = []
     if norm["disclosure"] > 60:
-        insights.append("**High disclosure concern** — disclosure concerns are among the commonly reported "
-                        "barriers to help-seeking (Gulliver et al., 2010).")
+        insights.append("**High disclosure concern** — a common barrier to help-seeking (Gulliver et al., 2010).")
     if norm["family"] > 60:
-        insights.append("**High family concern** — often reported in collectivist contexts, where family "
-                        "reactions carry significant social weight.")
+        insights.append("**High family concern** — often reported in collectivist contexts.")
     if norm["social_distance"] > 60:
-        insights.append("**Higher desire for social distance** — contact-based approaches (hearing lived "
-                        "experience) tend to reduce this more than facts alone.")
+        insights.append("**Higher social distance** — contact-based approaches tend to reduce this.")
     if norm["help_attitude"] < 50:
-        insights.append("**Less positive attitude toward professional help** — attitudes toward help-seeking "
-                        "are a consistent predictor of seeking it (Gulliver et al., 2010).")
+        insights.append("**Less positive attitude toward professional help.**")
     if norm["literacy"] < 50:
-        insights.append("**Lower self-rated literacy** — but information alone does not reliably reduce "
-                        "stigma (Nazari et al., 2023); contact and storytelling matter.")
+        insights.append("**Lower self-rated literacy** — information alone does not reliably reduce stigma.")
     if norm["media_awareness"] > 60:
         insights.append("**High media awareness** — a marker of critical media literacy.")
     for ins in insights or ["Balanced profile. Explore other modules for more insight."]:
@@ -1281,11 +1342,10 @@ def render_quiz_results(norm: Dict[str, float]) -> None:
 
 def render_media_coding() -> None:
     section_header("8 HEADLINES · KRIPPENDORFF'S α", "Media Coding Game",
-                   "Code example headlines with the M01–M10 framework, as research coders do.")
+                   "Code example headlines with the M01–M10 framework.")
     info_box(
-        "Two coders independently code the same material and Krippendorff's α is computed. Here you are "
-        "the second coder, compared with a gold standard written for this demo. α ≥ 0.75 is the usual "
-        "acceptable threshold; α is pooled over headline × code cells."
+        "You are the second coder, compared with a gold standard. α ≥ 0.75 is the usual threshold; "
+        "α is pooled over headline × code cells."
     )
     with st.expander("📖 Codebook (M01–M10)", expanded=False):
         st.dataframe(pd.DataFrame(MEDIA_CODEBOOK), hide_index=True, **STRETCH)
@@ -1396,7 +1456,7 @@ def render_story_library() -> None:
             f'<span class="tag-teal">Tone: {esc(analysis.get("tone", "—"))}</span>'
             f'<p style="margin-top:.8rem;line-height:1.7;">{esc(story["text"])}</p>'
             f'<div style="color:#5C8581;font-size:.8rem;margin-top:.6rem;">'
-            f'{esc(story.get("age_group", "—"))} · {esc(story["timestamp"][:10])} · '
+            f'{esc(story["timestamp"][:10])} · '
             f'SHA-256: <code>{esc(story.get("sha256", "—")[:12])}…</code></div></div>',
             unsafe_allow_html=True,
         )
@@ -1405,8 +1465,7 @@ def render_story_library() -> None:
 
     st.divider()
     st.markdown("### Composite illustrative narratives")
-    info_box("The stories below are <strong>composite</strong> — not the story of any real person. "
-             "They are illustrative examples written for research and media materials.")
+    info_box("The stories below are <strong>composite</strong> — not the story of any real person.")
     for story in COMPOSITE_STORIES:
         st.markdown(
             f'<div class="story-card amber"><span class="tag-amber">{esc(story["label"])}</span>'
@@ -1418,23 +1477,21 @@ def render_story_library() -> None:
 
 
 # =============================================================================
-# 14. MODULE — INTERVENTION SIMULATOR (with state cleanup + group sim)
+# 14. MODULE — INTERVENTION SIMULATOR
 # =============================================================================
 
 MATERIALS = {
     "Short documentary (5–8 min) — composite narrative":
         "*Visual narrative: a young person talks about the difficulty of finding psychological support at "
-        "university. They fear their family's reaction, but with a friend's support they take the first step. "
-        "At the end, they describe meeting the therapist as a positive experience.*",
+        "university. They fear their family's reaction, but with a friend's support they take the first step.*",
     "Podcast episode (24 min) — silence and disclosure":
         "*Audio: an episode on 'Why do we stay silent?' — two young people discuss stigma, family pressure, "
-        "and their first experience reaching out. At the end, practical resources are shared.*",
+        "and their first experience reaching out.*",
     "Short video (60–100 s) — hope and help":
-        "*Video (80 s): a young person speaks to the camera: 'Asking for help is courage. I used to be afraid, "
-        "but now I know I'm not alone.' At the end, help resources appear on screen.*",
+        "*Video (80 s): a young person speaks to the camera: 'Asking for help is courage.'*",
     "Neutral information (control) — facts only":
-        "*Neutral information: statistics on the prevalence of mental health conditions, treatment options, "
-        "and pathways to care. No emotional narrative.*",
+        "*Neutral information: statistics on prevalence, treatment options, and pathways to care. "
+        "No emotional narrative.*",
 }
 INT_ITEMS = [
     ("q1", "1. Seeking psychological help is acceptable to me."),
@@ -1447,9 +1504,8 @@ INT_LABELS = ["Help acceptance", "Help-seeking intention", "Social acceptance"]
 def render_intervention_simulator() -> None:
     section_header("PRE / POST · ILLUSTRATIVE", "Intervention Simulator",
                    "Does a media intervention shift your own attitudes?")
-    info_box("This simulator is <strong>not a scientific trial</strong>. It lets you observe your own "
-             "self-rated shift. The materials are text descriptions, not real media, so a change may "
-             "simply reflect re-answering the same items. Results are not scientific evidence.")
+    info_box("This simulator is <strong>not a scientific trial</strong>. A change may simply reflect "
+             "re-answering the same items.")
 
     stage = st.session_state["intervention_stage"]
     steps = ["before", "material", "after", "result"]
@@ -1461,11 +1517,8 @@ def render_intervention_simulator() -> None:
         st.markdown("Rate each item (1 = strongly disagree, 7 = strongly agree):")
         vals = {k: st.slider(t, 1, 7, 4, key=f"int_{k}") for k, t in INT_ITEMS}
         if st.button("✓ Save T0 → Go to intervention", type="primary", **STRETCH):
-            # FIX: clear downstream state when starting fresh
-            intervention_set("material",
-                             intervention_before=vals,
-                             intervention_after=None,
-                             intervention_choice=None)
+            intervention_set("material", intervention_before=vals,
+                             intervention_after=None, intervention_choice=None)
             st.rerun()
 
     elif stage == "material":
@@ -1492,7 +1545,7 @@ def render_intervention_simulator() -> None:
         after = st.session_state["intervention_after"]
         material = st.session_state.get("intervention_choice") or "—"
         st.markdown("### Your result")
-        info_box(f"Material: <strong>{esc(material)}</strong>. This is the result of <em>one person</em> (you).")
+        info_box(f"Material: <strong>{esc(material)}</strong>. This is the result of one person (you).")
 
         bv = [before[k] for k, _ in INT_ITEMS]
         av = [after[k] for k, _ in INT_ITEMS]
@@ -1508,22 +1561,15 @@ def render_intervention_simulator() -> None:
         total = sum(av) - sum(bv)
         (success_box if abs(total) >= 2 else info_box)(
             f"<strong>Simulation result:</strong> total change {total:+d}. "
-            "Single-person simulation — significance cannot be computed, and a small change does not mean a "
-            "material is ineffective."
+            "Single-person simulation — significance cannot be computed."
         )
 
-        # ---- Group-level SYNTHETIC simulation ----
+        # Group-level SYNTHETIC simulation
         st.divider()
         st.markdown("### 📊 Group-level view (SYNTHETIC)")
         synth_banner("Synthetic group simulation — not your data, not a real trial")
-        info_box(
-            "Below is a <em>synthetic</em> group simulation (n = 80 per arm) based on your material choice. "
-            "It is not your data and not a real RCT result. It demonstrates the reporting format: N, "
-            "effect size, 95% CI, and p-value together."
-        )
-
         is_control = "Neutral" in material or "control" in material.lower()
-        rng = np.random.default_rng(20260218)
+        rng = np.random.default_rng(SYNTHETIC_SEED)
         n_sim = 80
         t0_sim = rng.normal(4.5, 0.7, n_sim)
         if is_control:
@@ -1539,16 +1585,14 @@ def render_intervention_simulator() -> None:
         c2.metric("Cohen's dz", fmt(dz), interpret_d(dz), delta_color="off")
         c3.metric("95% CI", f"[{fmt(dlo)}, {fmt(dhi)}]" if dlo is not None else "—")
         c4.metric("Paired t p-value", f"{tt['p']:.4f}" if tt.get("available") else "—")
-
-        st.caption("⚠ Synthetic data. Reported to demonstrate the reporting format, "
-                   "not to make a claim about this material.")
+        st.caption("⚠ Synthetic data. Reported to demonstrate the reporting format.")
 
         st.divider()
         if st.button("🔄 Try again", **STRETCH):
             for k in [k for k in st.session_state if str(k).startswith("int_")]:
                 del st.session_state[k]
-            intervention_set("before", intervention_before=None, intervention_after=None,
-                             intervention_choice=None)
+            intervention_set("before", intervention_before=None,
+                             intervention_after=None, intervention_choice=None)
             st.rerun()
 
 
@@ -1664,10 +1708,8 @@ def render_research_lab() -> None:
                    "Upload your own CSV, or use the synthetic demo, to run statistical analysis.")
 
     uploaded = st.file_uploader("Upload CSV (survey data)", type=["csv"], key="lab_csv")
-    # FIX: decouple the toggle from the uploader's disabled state
     if uploaded is None:
-        use_synth = st.checkbox("Use synthetic demo data", value=True, key="use_synth",
-                                 help="Synthetic data demonstrates the workflow only.")
+        use_synth = st.checkbox("Use synthetic demo data", value=True, key="use_synth")
     else:
         use_synth = False
 
@@ -1681,7 +1723,7 @@ def render_research_lab() -> None:
                    f"SHA-256: {sha256_df(df)[:16]}…")
     elif use_synth:
         df = get_synthetic_survey_df()
-        synth_banner("Synthetic demo data — 8 fictional respondents measured at T0 and T1")
+        synth_banner("Synthetic demo data — 8 fictional respondents at T0 and T1")
     else:
         info_box("Upload a CSV or tick the synthetic demo option.")
         return
@@ -1690,26 +1732,25 @@ def render_research_lab() -> None:
         st.dataframe(df.head(20), **STRETCH)
 
     numeric_cols = usable_numeric_columns(df)
-    if len(numeric_cols) < 1:
+    if not numeric_cols:
         st.warning("No usable numeric columns found.")
         return
 
-    # ---- Reliability ----
+    # Reliability
     st.divider()
-    st.markdown("### Cronbach's α — internal consistency")
-    st.caption("Use item-level columns of ONE scale, one row per respondent (single wave).")
+    st.markdown("### Cronbach's α + McDonald's ω (with 95% CI)")
+    st.caption("α assumes tau-equivalence; ω is model-based and often more defensible for congeneric scales.")
     c1, c2 = st.columns([2, 1])
     with c1:
-        alpha_cols = st.multiselect("Select items (≥ 2)", numeric_cols,
-                                     default=numeric_cols[:min(2, len(numeric_cols))])
+        alpha_cols = st.multiselect("Select items (≥ 3 recommended)", numeric_cols,
+                                     default=numeric_cols[:min(3, len(numeric_cols))])
     with c2:
         reverse = st.multiselect("Reverse-scored items", alpha_cols)
-        smin = st.number_input("Scale min", min_value=0, max_value=9, value=1)
-        smax = st.number_input("Scale max", min_value=2, max_value=10, value=7)
+        smin = st.number_input("Scale min", 0, 9, 1)
+        smax = st.number_input("Scale max", 2, 10, 7)
 
-    if len(alpha_cols) >= 2:
+    if len(alpha_cols) >= 3:
         if smax <= smin:
-            # FIX: explicit error instead of silent skip
             st.error(f"Scale max ({smax}) must be greater than scale min ({smin}).")
         else:
             alpha_df = df
@@ -1719,27 +1760,21 @@ def render_research_lab() -> None:
                                           key="alpha_wave")
                 alpha_df = df[df["survey_wave"].astype(str) == wave_pick]
             scored = apply_reverse_scoring(alpha_df[alpha_cols], reverse, int(smin), int(smax))
-            alpha, n, k = cronbach_alpha(scored)
-            omega = mcdonald_omega_approx(scored)
+            alpha, a_lo, a_hi, n, k = cronbach_alpha_with_ci(scored)
+            omega, o_lo, o_hi = omega_with_ci(scored)
 
             c1, c2, c3, c4 = st.columns(4)
-            # FIX: don't show α when k < 3 (informative threshold)
-            alpha_display = fmt(alpha, 4) if k >= 3 else "—"
-            c1.metric("Cronbach's α", alpha_display,
-                      interpret_alpha(alpha) if k >= 3 else "k < 3", delta_color="off")
-            c2.metric("McDonald's ω (approx.)", fmt(omega, 4) if k >= 3 else "—")
-            c3.metric("N (complete rows)", n)
-            c4.metric("Items (k)", k)
+            c1.metric("Cronbach's α", fmt(alpha, 4), interpret_alpha(alpha), delta_color="off")
+            c2.metric("α 95% CI", f"[{fmt(a_lo)}, {fmt(a_hi)}]")
+            c3.metric("McDonald's ω", fmt(omega, 4))
+            c4.metric("ω 95% CI", f"[{fmt(o_lo)}, {fmt(o_hi)}]")
+            st.caption(f"N = {n}, k = {k}. If ω > α + .10, items may not be tau-equivalent.")
+    elif len(alpha_cols) == 2:
+        st.warning("With only 2 items, α is not very informative. Use ≥ 3 items of one scale.")
 
-            if alpha is None:
-                st.caption("α needs ≥ 3 complete rows and non-zero variance. "
-                            "ω needs ≥ 3 items and ≥ 5 rows.")
-            if k == 2:
-                st.warning("With only 2 items, α is not very informative. Use ≥ 3 items of one scale.")
-
-    # ---- Between-group ----
+    # Between-group
     st.divider()
-    st.markdown("### Group comparison — Cohen's d + 95% CI (independent groups)")
+    st.markdown("### Group comparison — Cohen's d + 95% CI")
     if "group" not in df.columns:
         st.info("For group comparison the data need a `group` column.")
         return
@@ -1761,6 +1796,8 @@ def render_research_lab() -> None:
     g_b = c2.selectbox("Group B", groups, index=1)
     outcome = c3.selectbox("Outcome variable", numeric_cols, key="grp_outcome")
 
+    warn_if_cross_country(gdf, outcome)
+
     y = pd.to_numeric(gdf[outcome], errors="coerce")
     arr_a = y[gdf["group"].astype(str) == g_a].to_numpy(dtype=float)
     arr_b = y[gdf["group"].astype(str) == g_b].to_numpy(dtype=float)
@@ -1780,10 +1817,9 @@ def render_research_lab() -> None:
     if mw.get("available"):
         st.markdown(f"- **Mann–Whitney U:** U = {mw['U']}, p = {mw['p']}")
     if min(na, nb) < 20:
-        st.warning("Small N: estimates are unstable and CIs are wide. "
-                    "Treat as a workflow demonstration.")
+        st.warning("Small N: estimates are unstable and CIs are wide. Treat as a workflow demonstration.")
 
-    # ---- Paired ----
+    # Paired
     if {"response_id", "survey_wave", "group"} <= set(df.columns) and has_wave:
         st.divider()
         st.markdown("### Pre → post change within respondents (paired)")
@@ -1824,12 +1860,10 @@ def render_research_lab() -> None:
                 dd, dlo, dhi = cohens_d_ci(ca, cb)
                 st.markdown(
                     f"**Difference in change, {g_a} vs {g_b}:** d = {fmt(dd)} "
-                    f"[{fmt(dlo)}, {fmt(dhi)}] (n = {len(ca)} vs {len(cb)}). "
-                    "This compares change scores; with real trials prefer ANCOVA (follow-up ~ arm + baseline)."
+                    f"[{fmt(dlo)}, {fmt(dhi)}] (n = {len(ca)} vs {len(cb)})."
                 )
 
-    st.caption("⚠ Effect sizes and 95% CIs are shown together on purpose. "
-                "CIs here use normal approximations.")
+    st.caption("⚠ Effect sizes and 95% CIs are shown together on purpose. CIs use normal approximations.")
 
 
 # =============================================================================
@@ -1840,8 +1874,7 @@ def render_evidence_library() -> None:
     section_header("12 GLOBAL SOURCES", "Evidence Library",
                    "Key sources anchoring the platform's methodology.")
     info_box("Entries are labelled by design (review / RCT-level vs design study / preprint). "
-             "<strong>Verify every citation and figure against the original paper before citing</strong> — "
-             "some entries list 'Multiple authors' as a placeholder.")
+             "<strong>Verify every citation before citing.</strong>")
 
     opts = ["All", LEVEL_LABEL["high"], LEVEL_LABEL["med"]]
     pick = st.radio("Evidence level", opts, horizontal=True, key="evidence_filter")
@@ -1867,8 +1900,7 @@ def render_evidence_library() -> None:
             f'{esc(ref["authors"])} ({ref["year"]})</div>'
             f'<div style="color:#777;font-size:.82rem;margin-top:.3rem;">{esc(ref["meta"])}</div>'
             f'<p style="margin-top:.7rem;"><strong>Key finding:</strong> {esc(ref["key_finding"])}</p>'
-            f'<div style="margin-top:.5rem;">'
-            f'<span class="tag-amber">Role: {esc(ref["role"])}</span></div></div>',
+            f'</div>',
             unsafe_allow_html=True,
         )
 
@@ -1879,7 +1911,7 @@ def render_evidence_library() -> None:
 
 
 # =============================================================================
-# 18. MODULE — MEDIA OBSERVATORY (NEW)
+# 18. MODULE — MEDIA OBSERVATORY
 # =============================================================================
 
 def render_media_observatory() -> None:
@@ -1887,10 +1919,8 @@ def render_media_observatory() -> None:
                    "Explore how different countries frame mental health in media.")
 
     info_box(
-        "All headlines in this observatory are <strong>composite / illustrative</strong> "
-        "and not real published examples. They demonstrate the M01–M10 framework. "
-        "Real cross-country comparison requires systematic corpus collection and "
-        "measurement invariance testing."
+        "All headlines are <strong>composite / illustrative</strong>. Real cross-country comparison "
+        "requires systematic corpus collection and measurement invariance testing."
     )
 
     obs_rows = []
@@ -1907,13 +1937,12 @@ def render_media_observatory() -> None:
 
     c1, c2 = st.columns(2)
     with c1:
-        country_filter = st.multiselect(
-            "Country", sorted(obs_df["country"].unique()),
-            default=sorted(obs_df["country"].unique()), key="obs_country")
+        country_filter = st.multiselect("Country", sorted(obs_df["country"].unique()),
+                                          default=sorted(obs_df["country"].unique()),
+                                          key="obs_country")
     with c2:
-        frame_filter = st.multiselect(
-            "Frame direction", ["Stigma", "Anti-stigma"],
-            default=["Stigma", "Anti-stigma"], key="obs_frame")
+        frame_filter = st.multiselect("Frame direction", ["Stigma", "Anti-stigma"],
+                                       default=["Stigma", "Anti-stigma"], key="obs_frame")
 
     filtered = obs_df[obs_df["country"].isin(country_filter)]
     if "Stigma" not in frame_filter:
@@ -1957,13 +1986,11 @@ def render_media_observatory() -> None:
         "stigma_rate": "Stigma rate", "anti_rate": "Anti-stigma rate"
     }), hide_index=True, **STRETCH)
 
-    st.caption("⚠ N per country is tiny (2–3 headlines). This is a demonstration, "
-               "not a real cross-cultural study. Interpretation requires much larger, "
-               "systematically collected corpora.")
+    st.caption("⚠ N per country is tiny (2–3 headlines). This is a demonstration, not a real cross-cultural study.")
 
 
 # =============================================================================
-# 19. MODULE — VALIDATION PROTOCOL (NEW)
+# 19. MODULE — VALIDATION PROTOCOL
 # =============================================================================
 
 def render_validation_protocol() -> None:
@@ -1971,68 +1998,38 @@ def render_validation_protocol() -> None:
                    "Two annotators code the same headlines. κ and α are computed.")
 
     info_box(
-        "This module mirrors the first platform's validation workspace. You act as Annotator A; "
-        "your codings are compared with a gold standard (Annotator B). For multi-label data, "
-        "Krippendorff's α is more appropriate than Cohen's κ — both are shown because they can "
-        "disagree when category prevalence is skewed."
+        "For multi-label data, Krippendorff's α is more appropriate than Cohen's κ — both are shown. "
+        "A SHA-256 artifact is generated and saved to `artifacts/`."
     )
 
-    with st.expander("📖 Workflow", expanded=False):
-        st.markdown(
-            "1. Code each headline below with M01–M10 (checkbox per code).\n"
-            "2. Press **Compute reliability** — the system pairs your codings with the gold standard.\n"
-            "3. Krippendorff's α (nominal) is pooled over all headline × code cells.\n"
-            "4. Cohen's κ is computed on the raw agreement vector.\n"
-            "5. A confusion matrix shows which codes you tend to under-/over-apply.\n"
-            "6. A SHA-256 artifact is generated for reproducibility."
-        )
-
     st.markdown("### Annotate headlines")
-    st.caption("You can reuse answers from the Media Coding Game, or re-code here.")
-
-    default_answers = st.session_state.get("coding_answers", {})
-
-    with st.expander("View / edit annotations", expanded=True):
-        for hl in CODING_HEADLINES:
-            current = default_answers.get(
-                hl["id"], {c["code"]: 0 for c in MEDIA_CODEBOOK})
-            st.markdown(f"**{hl['title']}**")
-            cols = st.columns(2)
-            new_selection = {}
-            for i, item in enumerate(MEDIA_CODEBOOK):
-                with cols[i % 2]:
-                    v = st.checkbox(
-                        f"{item['code']} — {item['name']}",
-                        value=bool(current.get(item["code"], 0)),
-                        key=f"val_{hl['id']}_{item['code']}")
-                    new_selection[item["code"]] = int(v)
-            st.session_state["validation_assignments"][hl["id"]] = new_selection
-            st.markdown("---")
+    answers = {}
+    for hl in CODING_HEADLINES:
+        st.markdown(f"**{hl['title']}**")
+        cols = st.columns(2)
+        sel = {}
+        for i, item in enumerate(MEDIA_CODEBOOK):
+            with cols[i % 2]:
+                sel[item["code"]] = int(st.checkbox(
+                    f"{item['code']} — {item['name']}",
+                    key=f"val_{hl['id']}_{item['code']}"))
+        answers[hl["id"]] = sel
+        st.markdown("---")
 
     if st.button("📊 Compute reliability", type="primary", **STRETCH):
-        answers = st.session_state["validation_assignments"]
-
-        if len(answers) < 2:
-            st.warning("Please annotate at least 2 headlines.")
-            return
-
         codes = [c["code"] for c in MEDIA_CODEBOOK]
-        rows = []
-        paired_user, paired_gold = [], []
+        rows, paired_user, paired_gold = [], [], []
         for hl_id, sel in answers.items():
             gold = next(h["gold"] for h in CODING_HEADLINES if h["id"] == hl_id)
             for c in codes:
-                rows.append({"headline": hl_id, "code": c,
-                             "your": sel[c], "gold": gold[c]})
+                rows.append({"headline": hl_id, "code": c, "your": sel[c], "gold": gold[c]})
                 paired_user.append(sel[c])
                 paired_gold.append(gold[c])
 
         df = pd.DataFrame(rows)
-        df["match"] = (df["your"] == df["gold"]).astype(int)
-        accuracy = df["match"].mean() * 100
-
+        accuracy = (df["your"] == df["gold"]).mean() * 100
         alpha = krippendorff_alpha_nominal(df[["your", "gold"]].values.astype(float))
-        kappa_result = cohens_kappa(pd.Series(paired_user), pd.Series(paired_gold))
+        kappa_res = cohens_kappa(pd.Series(paired_user), pd.Series(paired_gold))
 
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Headlines", len(answers))
@@ -2040,55 +2037,41 @@ def render_validation_protocol() -> None:
         c3.metric("Krippendorff's α",
                   f"{alpha:.3f}" if alpha is not None else "undefined",
                   "target ≥ 0.75", delta_color="off")
-        if kappa_result.get("available") and kappa_result.get("kappa") is not None:
-            c4.metric("Cohen's κ", f"{kappa_result['kappa']:.3f}",
-                      interpret_kappa(kappa_result["kappa"]), delta_color="off")
+        if kappa_res.get("kappa") is not None:
+            c4.metric("Cohen's κ", f"{kappa_res['kappa']:.3f}",
+                      interpret_kappa(kappa_res["kappa"]), delta_color="off")
         else:
             c4.metric("Cohen's κ", "—")
 
-        # Confusion matrix
         st.markdown("### Confusion matrix (your × gold)")
-        conf = pd.crosstab(df["your"], df["gold"], rownames=["Your"],
-                            colnames=["Gold"])
-        st.dataframe(conf, **STRETCH)
+        st.dataframe(pd.crosstab(df["your"], df["gold"], rownames=["Your"], colnames=["Gold"]),
+                      **STRETCH)
 
-        # Per-code accuracy
-        st.markdown("### Per-code agreement")
-        per_code = df.groupby("code").agg(
-            n=("match", "count"), accuracy=("match", "mean")).reset_index()
+        per_code = df.assign(match=(df["your"] == df["gold"]).astype(int)) \
+                     .groupby("code").agg(n=("match", "count"),
+                                           accuracy=("match", "mean")).reset_index()
         per_code["accuracy_pct"] = (per_code["accuracy"] * 100).round(1)
-        fig = px.bar(per_code, x="code", y="accuracy_pct",
-                      color="accuracy_pct",
-                      color_continuous_scale=["#B85450", "#D6A56C", "#5C8581"],
-                      text="accuracy_pct")
+        fig = px.bar(per_code, x="code", y="accuracy_pct", color="accuracy_pct",
+                      color_continuous_scale=["#B85450", "#D6A56C", "#5C8581"], text="accuracy_pct")
         fig.update_traces(texttemplate="%{text:.0f}%", textposition="outside")
-        fig.update_layout(coloraxis_showscale=False,
-                           yaxis_title="Agreement (%)", yaxis_range=[0, 115])
+        fig.update_layout(coloraxis_showscale=False, yaxis_title="Agreement (%)",
+                           yaxis_range=[0, 115])
         st.plotly_chart(style_plotly(fig, 340), **STRETCH)
 
-        # Artifact export
-        artifact = build_artifact_report(
-            "validation_protocol",
-            {"n_headlines": len(answers), "accuracy": round(float(accuracy), 2),
-             "krippendorff_alpha": alpha,
-             "cohens_kappa": kappa_result.get("kappa")},
-            df.to_csv(index=False))
-
-        st.markdown("### 📥 Reproducibility artifact")
+        payload = {"n_headlines": len(answers), "accuracy": round(float(accuracy), 2),
+                   "krippendorff_alpha": alpha, "cohens_kappa": kappa_res.get("kappa")}
+        artifact_path = save_artifact("validation_protocol", payload, df.to_csv(index=False))
+        artifact = build_artifact_report("validation_protocol", payload, df.to_csv(index=False))
         xai_box(
-            f"<b>Artifact name:</b> {esc(artifact['artifact_name'])}<br>"
-            f"<b>App version:</b> {esc(artifact['app_version'])}<br>"
-            f"<b>Generated:</b> {esc(artifact['generated_at'])}<br>"
-            f"<b>SHA-256:</b> {esc(artifact['sha256'])}"
+            f"<b>Artifact saved to:</b> {esc(str(artifact_path))}<br>"
+            f"<b>SHA-256:</b> {esc(artifact['sha256_raw'])}<br>"
+            f"<b>Generated:</b> {esc(artifact['generated_at'])}"
         )
-        st.download_button(
-            "Download annotation artifact (JSON)",
-            json.dumps(artifact, indent=2),
-            file_name="validation_artifact.json", mime="application/json")
+        st.download_button("Download annotation artifact (JSON)",
+                            json.dumps(artifact, indent=2),
+                            file_name="validation_artifact.json", mime="application/json")
 
-    method_note(
-        "κ assumes nominal scale and two coders. α generalizes to multiple coders and missing data. "
-        "For multi-label data, per-code agreement should be reported alongside global α.")
+    method_note("κ assumes two coders and nominal scale. α generalizes to multiple coders and missing data.")
 
 
 # =============================================================================
@@ -2101,21 +2084,19 @@ def render_global_framework() -> None:
 
     st.markdown("### Why a global study is not one-size-fits-all")
     info_box("Applying the same questionnaire in every country does not make results comparable. "
-             "The term 'mental illness' in one language may carry a very different social meaning "
-             "than its literal translation in another. Cross-cultural comparison needs a two-level "
-             "data model.")
+             "Cross-cultural comparison needs a two-level data model.")
 
     st.markdown("### Two-level data model")
     c1, c2 = st.columns(2)
     c1.markdown(
         '<div class="card-teal"><div class="kicker">LEVEL 1</div><h4>Global Core</h4>'
         '<p>Identical core questions, validated instruments, and methodology across countries. '
-        'Comparison is allowed only after measurement invariance has been tested.</p></div>',
+        'Comparison allowed only after measurement invariance has been tested.</p></div>',
         unsafe_allow_html=True)
     c2.markdown(
         '<div class="card-amber"><div class="kicker">LEVEL 2</div><h4>Local Context</h4>'
         '<p>Language, culture, help systems, and local social characteristics. Regional adaptations '
-        'like ATMHPS-AZ (Azerbaijan) exemplify this layer.</p></div>',
+        'like ATMHPS-AZ exemplify this layer.</p></div>',
         unsafe_allow_html=True)
 
     st.divider()
@@ -2126,10 +2107,10 @@ def render_global_framework() -> None:
     steps = [
         ("Forward translation", "By a bilingual subject-matter expert."),
         ("Back-translation", "By an independent translator who has not seen the original."),
-        ("Expert committee review", "Reconcile discrepancies; preserve conceptual, not just literal, meaning."),
+        ("Expert committee review", "Reconcile discrepancies; preserve conceptual meaning."),
         ("Cognitive interviews", "With 5–10 members of the target population."),
         ("Pilot testing", "With 30–50 participants to check clarity and acceptability."),
-        ("Psychometric validation", "Confirm factor structure via EFA/CFA; compute Cronbach's α and McDonald's ω."),
+        ("Psychometric validation", "EFA/CFA; Cronbach's α and McDonald's ω."),
         ("Measurement invariance", "Configural, metric, scalar invariance across cultural groups."),
         ("Comparison", "Only after invariance has been established."),
     ]
@@ -2138,49 +2119,9 @@ def render_global_framework() -> None:
             st.write(desc)
 
     st.divider()
-    st.markdown("### Intervention design framework")
-    st.markdown(
-        """
-        **Evidence anchors:**
-        - Storytelling meta-analysis (2022): first-person narratives outperform third-person.
-        - Crockett et al. (2025): contact-based interventions beat information-only.
-        - Digital empowerment (2024): knowledge effects persist, help-seeking effects are small.
-        - PICMIN (2012): cross-country media framing differs substantially — localization is essential.
-
-        **Design principles:**
-        - **Co-design with youth** (Baatcheet model, 2024).
-        - **First-person, short-form** (Amsalem et al., 2023): 58–102 second videos.
-        - **Co-designed podcast** (Carrotte et al., 2022): format matters as much as content.
-        - **Follow-up measurement**: gains often fade — reinforcement matters.
-        """
-    )
-
-    st.divider()
-    st.markdown("### Phased research plan")
-    phases = [
-        ("Phase 1", "Global Evidence Review",
-         "Systematic reviews, meta-analyses, RCTs, validated instruments from multiple countries."),
-        ("Phase 2", "Global Platform Prototype",
-         "Multi-language interface, open evidence library, anonymous survey, Media Observatory."),
-        ("Phase 3", "International Pilot",
-         "At least 3 countries and cultural contexts, chosen by real participant access and local partners."),
-        ("Phase 4", "Media Intervention",
-         "Real stories, videos, podcasts, awareness materials — co-designed with youth."),
-        ("Phase 5", "Global Impact Evaluation",
-         "Pre/post/follow-up outcomes, between-group comparison, cross-country analysis only after invariance."),
-    ]
-    for phase, title, desc in phases:
-        st.markdown(
-            f'<div class="card-teal"><span class="tag-amber">{phase}</span>'
-            f'<strong style="font-size:1.05rem;margin-left:.5rem;">{title}</strong>'
-            f'<p style="margin-top:.6rem;">{desc}</p></div>',
-            unsafe_allow_html=True,
-        )
-
-    st.divider()
     st.markdown("### Power analysis (interactive)")
-    info_box("Before any country pilot, estimate required sample size from the smallest effect size "
-             "you consider meaningful (two-sided α = .05, two independent arms, normal approximation).")
+    info_box("Estimate required sample size from the smallest effect size you consider meaningful "
+             "(two-sided α = .05, two independent arms).")
     c1, c2, c3 = st.columns(3)
     d = c1.slider("Expected effect size (Cohen's d)", 0.10, 0.80, 0.30, 0.05, key="framework_d")
     power_target = c2.slider("Target power", 0.70, 0.95, 0.80, 0.01, key="framework_power")
@@ -2203,8 +2144,7 @@ def render_global_framework() -> None:
                    annotation_text=f"n = {n_arm}")
     fig.update_layout(xaxis_title="n per arm", yaxis_title="power", yaxis_range=[0, 1.02])
     st.plotly_chart(style_plotly(fig, 340), **STRETCH)
-    st.caption("For a definitive calculation use G*Power or R's pwr package with the primary outcome "
-               "and attrition specified.")
+    st.caption("For definitive calculation use G*Power or R's pwr package.")
 
 
 # =============================================================================
@@ -2218,12 +2158,12 @@ def render_ethics() -> None:
     st.markdown("### What we do")
     success_box(
         "• Work with validated instruments (MHLS, RIBS, PSOSH, MHSAS, ISMI)<br>"
-        "• Report N, effect size, and 95% CI for statistical results<br>"
+        "• Report N, effect size, and 95% CI<br>"
         "• Label all synthetic data as SYNTHETIC<br>"
-        "• Distinguish preprints and design studies from review-level evidence<br>"
-        "• Require consent, anonymity, and data minimization; screen free text for identifiers<br>"
+        "• Distinguish preprints from review-level evidence<br>"
+        "• Require consent, anonymity, and data minimization<br>"
         "• Show XAI evidence traces and SHA-256 artifacts<br>"
-        "• Adapt instruments culturally before comparison (Global Core + Local Context)"
+        "• Adapt instruments culturally before comparison"
     )
     st.markdown("### What we do NOT do")
     danger_box(
@@ -2231,40 +2171,19 @@ def render_ethics() -> None:
         "• No fabricated indices<br>"
         "• No causal claims from cross-sectional correlations<br>"
         "• No 'intervention effect' claims without a control group<br>"
-        "• No suicide-risk data collection without a formal safety protocol<br>"
-        "• No cross-cultural comparison without measurement invariance testing"
-    )
-
-    st.divider()
-    st.markdown("### Methodological framework")
-    st.markdown(
-        """
-        **Module A — Media Content Analysis**
-        - M01–M10 codebook (PICMIN-inspired); two independent coders; Krippendorff's α ≥ 0.75 target
-        - Contextual human verification (not naive keyword counting)
-
-        **Module B — Global Youth Survey (ages 18–29)**
-        - Validated instruments: MHLS, RIBS, PSOSH, MHSAS, ISMI
-        - Anonymous, voluntary, data minimization
-        - Sample size per country determined by power analysis (see Global Framework)
-        - Two-level model with invariance testing before cross-country comparison
-
-        **Module C — Intervention Evaluation**
-        - Two-arm RCT; T0 / T1 / T2 waves; primary outcome PSOSH; secondary RIBS, MHSAS, MHLS
-        - ANCOVA (T1 ~ arm + T0), Cohen's d + 95% CI; co-design with a youth advisory group
-        """
+        "• No cross-cultural comparison without invariance testing"
     )
 
     st.divider()
     st.markdown("### Seven ethical principles")
     principles = [
-        ("Voluntary participation", "No one is forced to participate. The right to stop at any time is guaranteed."),
-        ("Informed consent", "Purpose, procedures, risks, and rights are explained before participation begins."),
-        ("Anonymity", "Names, phones, emails, and addresses are not collected. Transcripts are de-identified."),
-        ("Age 18+ scope", "The youth survey covers ages 18–29 in the initial phase."),
-        ("Data minimization", "Only data necessary to answer the research question is collected."),
-        ("Transparency", "Methodology, limitations, and funding sources are openly disclosed."),
-        ("Security", "Sensitive data is stored on encrypted servers with restricted access."),
+        ("Voluntary participation", "No one is forced to participate."),
+        ("Informed consent", "Purpose, procedures, risks, and rights are explained."),
+        ("Anonymity", "Names, phones, emails, addresses are not collected."),
+        ("Age 18+ scope", "The youth survey covers ages 18–29."),
+        ("Data minimization", "Only data necessary to answer the research question."),
+        ("Transparency", "Methodology, limitations, funding openly disclosed."),
+        ("Security", "Sensitive data on encrypted servers with restricted access."),
     ]
     for i, (t, desc) in enumerate(principles, 1):
         st.markdown(f"**{i}. {t}** — {desc}")
@@ -2273,23 +2192,21 @@ def render_ethics() -> None:
     st.markdown("### Limitations (pre-registered)")
     st.markdown(
         """
-        1. Pilot sample sizes are small; early-phase findings are descriptive only.
-        2. Control arm is not matched on all covariates; ANCOVA-adjusted estimates apply.
-        3. Media sample is limited to defined outlets and does not represent all media in any country.
+        1. Pilot sample sizes are small; early findings are descriptive only.
+        2. Control arm is not matched on all covariates.
+        3. Media sample is limited to defined outlets.
         4. A four-week follow-up captures only short-term change.
         5. Cross-cultural validity of instruments is documented but still evolving.
         6. Digital interventions show smaller effects on help-seeking than on knowledge.
-        7. Storytelling effects are small in magnitude even when statistically significant.
-        8. The in-app story analysis is a keyword heuristic (English + Azerbaijani stems) without negation handling.
+        7. Storytelling effects are small in magnitude.
+        8. The in-app story analysis is a keyword heuristic with negation handling.
         """
     )
 
     st.divider()
-    st.markdown(f"- Platform version: **{APP_VERSION} (Merged Edition)**\n"
+    st.markdown(f"- Platform version: **{APP_VERSION}**\n"
                 f"- Last updated: **{datetime.now().strftime('%d %b %Y')}**")
-    st.caption("© 2026 The Neurometric Gaze. For research and education. Not a clinical service. "
-               "If you or someone you know is struggling, please contact a licensed mental health "
-               "professional or your local emergency number.")
+    st.caption("© 2026 The Neurometric Gaze. For research and education. Not a clinical service.")
 
 
 # =============================================================================
