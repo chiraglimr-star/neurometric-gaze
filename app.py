@@ -1,5 +1,5 @@
 """
-THE NEUROMETRIC GAZE — Beyond the Unheard  (v3.2 · Context-Aware Research Prototype)
+THE NEUROMETRIC GAZE — Beyond the Unheard  (v3.2 · Created by Agil Chiragli)
 ==============================================================================
 Global Mental Health Storytelling, Research & Awareness Platform.
 
@@ -64,6 +64,7 @@ BRAND = {
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
 APP_VERSION = "3.2"
+AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
 ARTIFACT_DIR = pathlib.Path("artifacts")
@@ -714,6 +715,7 @@ def build_artifact_report(name: str, payload: Dict[str, Any], raw: str) -> Dict[
         "artifact_name": name,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "app_version": APP_VERSION,
+        "author": AUTHOR_NAME,
         "sha256_raw": sha256_text(raw),
         "payload": payload,
     }
@@ -2385,9 +2387,10 @@ def render_ethics() -> None:
     )
 
     st.divider()
-    st.markdown(f"- Platform version: **{APP_VERSION}**\n"
+    st.markdown(f"- Creator: **{AUTHOR_NAME}**\n"
+                f"- Platform version: **{APP_VERSION}**\n"
                 f"- Last updated: **{datetime.now().strftime('%d %b %Y')}**")
-    st.caption("© 2026 The Neurometric Gaze. For research and education. Not a clinical service.")
+    st.caption(f"© 2026 {AUTHOR_NAME} · The Neurometric Gaze. For research and education. Not a clinical service.")
 
 
 # =============================================================================
@@ -2400,7 +2403,8 @@ with st.sidebar:
         '<div style="font-family:Instrument Serif,serif;font-size:1.15rem;margin-top:.3rem;">'
         'Beyond the Unheard</div>'
         f'<div style="color:#5C8581;font-size:.72rem;margin-top:.3rem;">'
-        f'Merged Edition · v{APP_VERSION}</div></div>',
+        f'Merged Edition · v{APP_VERSION}</div>'
+        f'<div style="color:#5C8581;font-size:.72rem;margin-top:.2rem;">Created by {esc(AUTHOR_NAME)}</div></div>',
         unsafe_allow_html=True,
     )
     st.markdown("---")
@@ -2411,6 +2415,7 @@ with st.sidebar:
               help="Deletes every story and answer held in this session.", **STRETCH)
     st.markdown(
         '<div style="font-size:.7rem;color:#777;line-height:1.7;margin-top:.8rem;">'
+        f'<strong>Creator:</strong> {esc(AUTHOR_NAME)}<br>'
         '<strong>Status:</strong> Prototype<br>'
         '<strong>Real data:</strong> None yet<br>'
         f'<strong>Updated:</strong> {datetime.now().strftime("%d %b %Y")}<br>'
