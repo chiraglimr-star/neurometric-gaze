@@ -1,5 +1,5 @@
 """
-THE NEUROMETRIC GAZE — Beyond the Unheard  (v4.0 · Single-file build · Created by Agil Chiragli)
+THE NEUROMETRIC GAZE — Beyond the Unheard  (v6.0 · Single-file build · Created by Agil Chiragli)
 ==============================================================================
 Global Mental Health Storytelling, Research & Awareness Platform.
 
@@ -83,7 +83,7 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "5.0"
+APP_VERSION = "6.0"
 AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
@@ -1068,7 +1068,7 @@ except Exception:  # pragma: no cover
     sps = None
     HAS_SCIPY = False
 
-ENGINE_VERSION = "4.0"
+ENGINE_VERSION = "6.0"
 
 # =============================================================================
 # A. TEXT ENGINE
@@ -3173,11 +3173,251 @@ def render_home() -> None:
 # 10. MODULE — WRITE YOUR STORY
 # =============================================================================
 
+V6_VERSION = "6.0"
+V6_REPORTING_RX = re.compile(
+    r"\b(?:reported|reports|said|says|told|wrote|writes|claimed|claims|described|describes|"
+    r"argued|argues|believed|believes|thought|thinks|according to|commentator|reader|readers|"
+    r"respondent|participant|expert|researcher|researchers|the article|the report|the headline)\b",
+    re.I,
+)
+V6_QUOTE_RX = re.compile(r"[\"“”‘’][^\"“”‘’]{2,}[\"“”‘’]")
+V6_REVERSAL_RX = re.compile(
+    r"\b(?:i|we|he|she|they|it)\s+(?:used to|once)\b.{0,100}\b(?:but|however|now)\b.{0,80}\b"
+    r"(?:no longer|don't|do not|doesn't|does not|didn't|did not|never|not)\b"
+    r"|\b(?:no longer believe|no longer think|do not believe|don't believe|did not believe|"
+    r"don't think|do not think|changed my mind|used to believe)\b",
+    re.I,
+)
+V6_CURRENT_SELF_RX = re.compile(
+    r"\b(?:i|we)\s+(?:am|feel|felt|think|believe|know|consider)\b.{0,70}\b"
+    r"(?:ashamed|weak|broken|worthless|a burden|disgrace|afraid to seek help)\b|"
+    r"\b(?:my|our)\s+(?:mental illness|condition|anxiety|depression)\b.{0,60}\b"
+    r"(?:makes me|make me|means i am|means we are)\b.{0,40}\b(?:weak|dangerous|worthless|a burden)\b",
+    re.I,
+)
+V6_CRITIQUE_RX = re.compile(
+    r"\b(?:challeng\w*|critic\w*|question\w*|reject\w*|disput\w*|condemn\w*|"
+    r"misleading|harmful|false|untrue|stereotyp\w*|discriminat\w*|prejudic\w*|"
+    r"should avoid|must avoid|rather than|not support\w*|does not support|did not support|"
+    r"no longer|not representative|person[- ]cent(?:red|ered)|with dignity|inclusive)\b",
+    re.I,
+)
+V6_ENDORSE_RX = re.compile(
+    r"\b(?:people with (?:depression|mental health conditions|mental illness)|the mentally ill|"
+    r"depressed people|patients)\s+(?:are|is|should be|must be|cannot|can't)\s+"
+    r"(?:dangerous|violent|unreliable|weak|lazy|crazy|a burden|avoided|excluded)\b|"
+    r"\b(?:asking for|seeking|getting) (?:psychological )?(?:help|support|therapy)\s+"
+    r"(?:is|means)\s+(?:a sign of )?(?:weakness|shame|disgrace)\b",
+    re.I,
+)
+V6_PUBLICATION_CRITIQUE_RX = re.compile(
+    r"^\s*(?:the )?(?:article|report|editorial|journalism|headline|publication)\b.{0,120}\b"
+    r"(?:did not support|does not support|challeng\w*|question\w*|critic\w*|warn\w*|"
+    r"emphas\w*|reject\w*|condemn\w*)\b|"
+    r"\bresponsible journalism\b.{0,100}\b(?:should|must)\s+avoid\b",
+    re.I,
+)
+V6_NEGATION_RX = re.compile(
+    r"\b(?:not|never|no|without|cannot|can't|doesn't|does not|didn't|did not|isn't|is not|"
+    r"aren't|are not|rather than|instead of|no longer)\b",
+    re.I,
+)
+V6_THEME_LABELS = {
+    "reported_stigma": "Reported stigma (not necessarily endorsed)",
+    "critical": "Critical / anti-stigma framing",
+    "endorsing": "Potentially endorsing stigma",
+    "self_stigma": "Self-directed stigma (current; requires review)",
+    "reversal": "Belief change / rejection of prior stigma",
+}
+
+
+def _v6_quote_or_reported(sentence: str) -> bool:
+    return bool(V6_QUOTE_RX.search(sentence) or V6_REPORTING_RX.search(sentence))
+
+
+def _v6_sentence_classify(sentence: str) -> Dict[str, Any]:
+    """Classify a sentence while keeping source, stance and time separate."""
+    f = fold(sentence)
+    stigma_matches = []
+    for rx in (STIGMA_GENERIC_RX, STIGMA_SELF_RX):
+        stigma_matches.extend(m.group(0) for m in rx.finditer(f))
+    # Add common descriptors that may not exist in the legacy phrase list.
+    for term in ("dangerous", "unreliable", "incapable", "weak", "weakness", "burden"):
+        if re.search(rf"\b{re.escape(term)}\b", f, re.I) and term not in stigma_matches:
+            stigma_matches.append(term)
+    stigma_matches = list(dict.fromkeys(stigma_matches))
+
+    reported = _v6_quote_or_reported(sentence)
+    reversal = bool(V6_REVERSAL_RX.search(sentence))
+    critique = bool(V6_CRITIQUE_RX.search(sentence))
+    endorsement = bool(V6_ENDORSE_RX.search(sentence))
+    negated = bool(V6_NEGATION_RX.search(f))
+    first_person = bool(re.search(r"\b(?:i|we|my|our)\b", f))
+    current_self = bool(V6_CURRENT_SELF_RX.search(sentence)) and not reversal
+
+    if reversal:
+        label = "critical_or_reported"
+        reason = "prior belief explicitly reversed; current endorsement not inferred"
+        temporal = "past belief → current rejection/change"
+    elif endorsement and not reported and not negated and not critique:
+        label = "endorsing"
+        reason = "explicit generalising stigma claim without detected reporting or rejection frame"
+        temporal = "current / unspecified"
+    elif stigma_matches and (reported or critique or negated):
+        label = "critical_or_reported"
+        reason = "stigma expression is attributed, quoted, challenged or negated"
+        temporal = "reported / negated / challenged"
+    elif current_self and stigma_matches:
+        label = "self_referential"
+        reason = "first-person current self-directed stigma cue; human review required"
+        temporal = "current self-reference"
+    elif stigma_matches:
+        label = "unclear"
+        reason = "stigma-related wording detected but source or stance is unresolved"
+        temporal = "unclear"
+    else:
+        label = "none"
+        reason = "no stigma-related expression detected"
+        temporal = "not applicable"
+
+    # A reported speaker is never automatically treated as the article's author.
+    if reported:
+        speaker = "reported / quoted source (exact identity uncertain)"
+    elif first_person:
+        speaker = "first-person narrator (identity/author equivalence unverified)"
+    else:
+        speaker = "narrative / editorial voice (heuristic)"
+
+    anti_cues = [m.group(0) for m in V6_CRITIQUE_RX.finditer(sentence)]
+    if reversal:
+        anti_cues.append("explicit reversal of prior belief")
+    return {
+        "label": label, "reason": reason, "speaker": speaker,
+        "temporal_status": temporal, "reported_or_quoted": reported,
+        "reversal_detected": reversal, "stigma_phrases": stigma_matches[:8],
+        "anti_cues": list(dict.fromkeys(anti_cues))[:8],
+        "endorsement_pattern": bool(endorsement and label == "endorsing"),
+    }
+
+
+def analyze_story_text(text: str) -> Dict[str, Any]:
+    """V6 drop-in analyzer. Explicitly separates text presence from author stance."""
+    raw = str(text or "").strip()
+    spans = _sentence_spans(raw)
+    per = [(s, _v6_sentence_classify(s)) for _, _, s in spans]
+    n_sent = len(per)
+    words = TOKEN_RE.findall(fold(raw))
+    unique = set(words)
+    themes: Dict[str, int] = {}
+    evidence: Dict[str, List[str]] = {}
+    stigma_ev: List[Dict[str, str]] = []
+    anti_ev: List[Dict[str, str]] = []
+    sentence_stances: List[Dict[str, Any]] = []
+    stance_counts = {"endorsing": 0, "critical_or_reported": 0,
+                     "self_referential": 0, "unclear": 0}
+    editorial_critical = editorial_endorsing = current_self = 0
+    reversal_count = 0
+    pos = neg = 0
+
+    # Theme evidence is retained as transparent lexical matches, not psychological scores.
+    for sentence, result in per:
+        label = result["label"]
+        if label in stance_counts:
+            stance_counts[label] += 1
+        if result["reversal_detected"]:
+            reversal_count += 1
+        if label == "endorsing":
+            editorial_endorsing += 1
+        if label == "self_referential":
+            current_self += 1
+        # Count explicit publication-level critique and unquoted narrative critique;
+        # do not treat a reader/commentator's reported opinion as the article's stance.
+        publication_critique = bool(V6_PUBLICATION_CRITIQUE_RX.search(sentence))
+        unquoted_narrative_critique = bool(result["anti_cues"]) and not result["reported_or_quoted"]
+        if result["reversal_detected"] or publication_critique or unquoted_narrative_critique:
+            editorial_critical += 1
+
+        for phrase in result["stigma_phrases"]:
+            stigma_ev.append({"phrase": phrase, "context": sentence[:300], "stance": label,
+                              "speaker": result["speaker"], "temporal_status": result["temporal_status"]})
+            themes["Stigma"] = themes.get("Stigma", 0) + 1
+            evidence.setdefault("Stigma", []).append(f"{phrase} — “{sentence[:260]}”")
+        if label == "critical_or_reported" and result["stigma_phrases"]:
+            themes["Reported / challenged stigma"] = themes.get("Reported / challenged stigma", 0) + 1
+        if label == "self_referential":
+            themes["Self-stigma / Shame"] = themes.get("Self-stigma / Shame", 0) + 1
+        if result["anti_cues"]:
+            themes["Anti-stigma / Empowerment"] = themes.get("Anti-stigma / Empowerment", 0) + len(result["anti_cues"])
+            for cue in result["anti_cues"]:
+                anti_ev.append({"phrase": cue, "context": sentence[:300], "speaker": result["speaker"]})
+                evidence.setdefault("Anti-stigma / Empowerment", []).append(f"{cue} — “{sentence[:260]}”")
+        if result["reversal_detected"]:
+            themes["Belief change / Reversal"] = themes.get("Belief change / Reversal", 0) + 1
+            evidence.setdefault("Belief change / Reversal", []).append(sentence[:280])
+
+        f = fold(sentence)
+        for theme, rx in THEME_RX.items():
+            hits = [m.group(0) for m in rx.finditer(f)]
+            if hits:
+                themes[theme] = themes.get(theme, 0) + len(hits)
+                evidence.setdefault(theme, []).extend(f"{h} — “{sentence[:260]}”" for h in hits[:3])
+        toks = TOKEN_RE.findall(f)
+        pos += sum(1 for t in toks if t in POS_EN or (len(t) >= 4 and t.startswith(POS_AZ)))
+        neg += sum(1 for t in toks if t in NEG_EN_LEX or (len(t) >= 4 and t.startswith(NEG_AZ)))
+        sentence_stances.append({
+            "sentence": sentence[:400], "stance": label, "reason": result["reason"],
+            "speaker": result["speaker"], "temporal_status": result["temporal_status"],
+            "reported_or_quoted": result["reported_or_quoted"],
+            "reversal_detected": result["reversal_detected"],
+        })
+
+    # Resolve document stance conservatively. Third-party speech is not author endorsement.
+    if editorial_endorsing and editorial_critical:
+        direction, stance = "mixed / conflicting editorial cues", "mixed — human review required"
+    elif editorial_endorsing:
+        direction, stance = "potentially endorsing", "potentially endorsing stigmatizing claims (heuristic)"
+    elif editorial_critical:
+        direction, stance = "critical / anti-stigma", "critical of stigma / supportive of inclusion (heuristic)"
+    elif current_self:
+        direction, stance = "possible self-directed stigma", "possible current self-directed stigma; narrator is not assumed to be author"
+    elif stigma_ev:
+        direction, stance = "stigma reported or mentioned; author stance unclear", "reported / mentioned; author stance not established"
+    elif anti_ev:
+        direction, stance = "supportive / inclusive cues", "supportive / inclusive framing (heuristic)"
+    else:
+        direction, stance = "no explicit stigma cue detected", "no clear stigma-related stance detected"
+
+    tone_score = round((pos + 1) / (pos + neg + 2) * 100, 1)
+    tone = "mixed" if pos and neg else "neutral / insufficient lexical evidence" if not pos and not neg else (
+        "positive lexical balance" if tone_score >= 60 else "negative lexical balance" if tone_score <= 40 else "mixed lexical balance")
+    crisis = assess_crisis(raw)
+    n_words = len(words)
+    return {
+        "n_words": n_words, "n_chars": len(raw), "n_unique": len(unique), "n_sentences": max(1, n_sent),
+        "avg_words_per_sentence": round(n_words / max(1, n_sent), 1),
+        "themes": themes, "theme_evidence": {k: v[:10] for k, v in evidence.items()},
+        "tone": tone, "tone_score": tone_score,
+        "tone_measure": "small lexical polarity dictionary; not a validated emotion or sentiment measure",
+        "positive_hits": pos, "negative_hits": neg,
+        "stigma_present": bool(stigma_ev), "stigma_direction": direction,
+        "stigma_evidence": stigma_ev[:30], "anti_stigma_evidence": anti_ev[:30],
+        "author_stance": stance, "crisis": crisis["flagged"], "crisis_assessment": crisis,
+        "reading_seconds": max(15, int(n_words / 200 * 60)), "sha256": sha256_text(raw),
+        "method": "V6 sentence-level heuristic: reported-speech, quotation, reversal, temporal and speaker cues; human review required",
+        "engine_version": V6_VERSION, "language": detect_language(raw), "pii": detect_pii(raw),
+        "sentence_stances": sentence_stances, "stance_counts": stance_counts,
+        "negated_theme_hits": [], "editorial_critical_sentences": editorial_critical,
+        "editorial_endorsing_sentences": editorial_endorsing,
+        "belief_reversals_detected": reversal_count,
+        "validation_status": "UNVALIDATED — no independent human-labelled real-world corpus",
+    }
+
+
 def render_story_builder() -> None:
     section_header(
         "INTERACTIVE · ANONYMOUS · SESSION-ONLY",
         "Write Your Story",
-        "English and Azerbaijani keyword-based exploration. Raw story text stays in session memory; the report is downloadable, not auto-saved.",
+        "English and Azerbaijani exploratory analysis with speaker, quotation, temporal stance and context cues. Raw story text stays in session memory; the report is downloadable, not auto-saved.",
     )
 
     info_box(
@@ -3252,9 +3492,9 @@ def render_story_builder() -> None:
         crisis_notice()
     info_box(
         "This is a <strong>transparent rule-based heuristic</strong>, not a validated NLP or clinical tool. "
-        "English coverage is broader than the current Azerbaijani phrase dictionary. It separates stigma mentions "
-        "from apparent author stance, but may still miss context, quotation, sarcasm, complex negation and language "
-        "variation. Human review is required."
+        "V6 adds speaker/source cues, quotation handling and belief-reversal detection, but cannot reliably resolve "
+        "sarcasm, long-distance attribution, ambiguous pronouns, nested quotations or all Azerbaijani morphology. "
+        "No real-world accuracy is established; independent human review is required."
     )
 
     c1, c2, c3, c4 = st.columns(4)
@@ -3277,8 +3517,7 @@ def render_story_builder() -> None:
     # XAI
     st.markdown("#### 🔬 XAI evidence trace")
     method_note(
-        "Each theme is triggered by exact keyword matches. Every matched keyword and its count "
-        "is shown below. Negation (4 tokens before / 2 after, same sentence) is applied to stigma terms and to the Hope/Recovery theme."
+        "V6 separates detected wording from speaker/source and apparent stance. Reported or quoted language is not automatically attributed to the article author; explicit belief reversal is tracked separately. Theme matches remain lexical cues, not validated constructs."
     )
     if analysis["theme_evidence"]:
         for theme, ev in analysis["theme_evidence"].items():
@@ -3307,6 +3546,13 @@ def render_story_builder() -> None:
                         st.markdown(f"- {esc(item.get('phrase', ''))}: {esc(item.get('context', ''))}")
                 else:
                     st.caption("No matching evidence found.")
+
+    if analysis.get("sentence_stances"):
+        with st.expander("Sentence-level source and stance audit", expanded=True):
+            st.caption("Heuristic labels only. A reported/quoted source does not establish the real-world speaker or the author's intent.")
+            st.dataframe(pd.DataFrame(analysis["sentence_stances"]), hide_index=True, **STRETCH)
+            st.metric("Explicit belief reversals detected", analysis.get("belief_reversals_detected", 0))
+            st.warning(analysis.get("validation_status", "Unvalidated prototype"))
 
     if analysis["themes"]:
         theme_df = pd.DataFrame(
