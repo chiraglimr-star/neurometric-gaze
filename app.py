@@ -4336,7 +4336,7 @@ def render_story_builder() -> None:
             st.markdown(
                 f'<div class="card-teal">'
                 f'<span class="tag-teal">{esc(theme)}</span>'
-                f'<span class="tag-amber">{analysis["themes"][theme]} hit(s)</span>'
+                f'<span class="tag-amber">{analysis["themes"].get(theme, len(ev))} hit(s)</span>'
                 f'<p style="margin-top:.5rem;font-family:\'Courier New\',monospace;'
                 f'font-size:.85rem;">Matched keywords: <strong>{esc(", ".join(ev))}</strong></p>'
                 f'</div>',
