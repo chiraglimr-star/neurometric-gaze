@@ -1,26 +1,25 @@
 """
-THE NEUROMETRIC GAZE — Beyond the Unheard  (v6.0 · Single-file build · Created by Agil Chiragli)
-==============================================================================
-Global Mental Health Storytelling, Research & Awareness Platform.
+THE NEUROMETRIC GAZE — Beyond the Unheard (v7.0 · Single-file Streamlit research prototype)
+============================================================================================
+Created by Agil Chiragli.
 
-v5.0 — single-file research prototype with a human-annotation and validation workflow:
-  • Human coder agreement (Cohen's kappa), duplicate/leakage audit
-  • Word + character TF-IDF / LinearSVC supervised stance classifier
-  • Source-grouped holdout where source_id is provided; independent external test upload
-  • Accuracy Wilson CI, macro-F1, balanced accuracy, per-class metrics, confusion matrix
-  • Baseline-adjusted ANCOVA (HC3) for uploaded randomized media-exposure data
+Purpose:
+  Exploratory research and education on mental-health media representation,
+  stigma, lived-experience storytelling, and help-seeking communication.
 
-v3.2 — transparent, context-aware research prototype:
-  • Sentence-level context and stance heuristics (English + Azerbaijani)
-  • Extended PII detection: email, phone, social handle, postal address
-  • Crisis phrases trigger resource display AND disable sharing
-  • Cronbach's α with bootstrap CI; McDonald's ω withheld until a factor model is specified
-  • Cross-country data triggers automatic measurement-invariance warning
-  • Session TTL: 30 minutes of inactivity clears sensitive data
-  • Artifacts persisted to ./artifacts/ AND downloadable
-  • Deterministic synthetic data (fixed seed)
-  • All statistical claims reported as N + effect size + 95% CI + p
-  • Streamlit ≥ 1.47 and < 1.47 both supported (radio, width)
+v7.0 changes:
+  • Crisis/distress is a separate safety signal and theme, not a stigma label.
+  • Crisis levels describe textual framing only; they are not clinical risk levels.
+  • Lexical tone scores are withheld for crisis-flagged text and sparse evidence.
+  • Sentence audit reports every sentence, crisis framing, source cues and reversals.
+  • Expanded English/Azerbaijani crisis phrase coverage and regression checks.
+  • Added published research findings and links to public lived-experience stories.
+  • Retains human-annotation, source-leakage, external-test and survey-study workflows.
+
+Scientific status:
+  Prototype only. No independent human-labelled corpus or project participant survey
+  has yet been collected. Software regression tests are not empirical accuracy evidence.
+  No diagnosis, clinical risk assessment, or causal effect claim is made.
 """
 
 from __future__ import annotations
@@ -30,7 +29,6 @@ import html
 import io
 import json
 import math
-import pathlib
 import re
 import time
 import warnings
@@ -83,12 +81,10 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "6.0"
+APP_VERSION = "7.0"
 AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
-ARTIFACT_DIR = pathlib.Path("artifacts")
-ARTIFACT_DIR.mkdir(exist_ok=True)
 
 
 def _streamlit_version() -> Tuple[int, int]:
@@ -165,7 +161,7 @@ SECTIONS = [
 ]
 
 # v5.0 modules
-SECTIONS += ["14 · NLP Benchmark", "15 · Survey Design", "16 · Validation Studio"]
+SECTIONS += ["14 · NLP Benchmark", "15 · Survey Design", "16 · Validation Studio", "17 · Evidence & Lived Experience"]
 
 INSTRUMENTS = [
     {"code": "MHLS", "name": "Mental Health Literacy Scale", "items": 35, "factors": 1,
@@ -744,13 +740,6 @@ def build_artifact_report(name: str, payload: Dict[str, Any], raw: str) -> Dict[
     }
 
 
-def save_artifact(name: str, payload: Dict[str, Any], raw: str) -> pathlib.Path:
-    artifact = build_artifact_report(name, payload, raw)
-    path = ARTIFACT_DIR / f"{name}_{artifact['generated_at'].replace(':', '-')}.json"
-    path.write_text(json.dumps(artifact, indent=2, ensure_ascii=False))
-    return path
-
-
 def load_csv_bytes(raw: bytes, label: str = "upload.csv") -> pd.DataFrame:
     last_err = ""
     for enc in ("utf-8-sig", "utf-8", "latin-1"):
@@ -1068,7 +1057,7 @@ except Exception:  # pragma: no cover
     sps = None
     HAS_SCIPY = False
 
-ENGINE_VERSION = "6.0"
+ENGINE_VERSION = "7.0"
 
 # =============================================================================
 # A. TEXT ENGINE
@@ -1122,6 +1111,8 @@ THEME_TERMS: Dict[str, List[str]] = {
         "counselling", "clinic", "treatment", "reached out", "asked for help", "ask for help", "seek help",
         "sought help", "get help", "getting help", "seeking help", "helpline", "hotline", "doctor",
         "medication", "support group", "psychotherapy", "mental health support", "professional help",
+        "professional support", "seeking professional support", "seek professional support",
+        "mental health professional", "help-seeking", "help seeking", "support from a professional",
         "psixoloq*", "psixiatr*", "terapevt*", "terapiya*", "komek isteyi*", "komek istedi*", "hekim*",
         "mualice*", "meslehet*"],
     "Media influence": [
@@ -1143,6 +1134,7 @@ THEME_TERMS: Dict[str, List[str]] = {
         "umid*", "sagal*", "yaxsilas*", "ireli", "rahatlad*"],
 }
 THEME_RX = {k: _build(v) for k, v in THEME_TERMS.items()}
+# Crisis / distress is a separate safety theme, never a stigma label.
 NEGATION_SENSITIVE_THEMES = {"Hope / Recovery"}
 
 # ---- Stigma expressions -------------------------------------------------------------------------
@@ -1229,7 +1221,15 @@ CRISIS_TERMS = [
     "want to disappear", "wish i wasn't here", "can't go on", "cannot go on", "no point in living",
     "no point in going on", "give up on life", "nobody would miss me", "better without me",
     "intihar*", "ozumu oldur*", "olmek isteyirem", "olmek isteyirdim", "yasamaq istemirem",
-    "yasamaq istemirdim", "heyatima son", "ozume zerer", "ozumu kes*"]
+    "yasamaq istemirdim", "heyatima son", "ozume zerer", "ozumu kes*",
+    "i want to end my life", "i am going to kill myself", "i plan to kill myself",
+    "i might kill myself", "i am suicidal", "i feel suicidal", "wish i could die",
+    "wish i could disappear", "never wake up", "not wake up tomorrow", "no reason to stay alive",
+    "hurt myself on purpose", "self injure", "end my existence", "take my life",
+    "ozume qesd", "ozume qesd etmek", "ozume zerer vermek", "ozume zerer vermek isteyirem",
+    "ozumu oldurmek isteyirem", "ozumu oldurmek fikri", "heyatima son vermek",
+    "heyatima son vermek isteyirem", "artiq yasamaq istemirem", "yasamaq ucun sebebim yoxdur",
+    "oyanmaq istemirem", "daha yasamaq istemirem", "yox olmaq isteyirem"]
 CRISIS_RX = _build(CRISIS_TERMS)
 CRISIS_FALSE_RX = re.compile(r"die (?:laughing|of embarrassment|of boredom)")
 CRISIS_INFO_RX = re.compile(
@@ -1283,22 +1283,38 @@ def detect_pii(text: str) -> List[str]:
 
 
 def assess_crisis(text: str) -> Dict[str, Any]:
-    """High-recall screen. level: first_person | possible | informational. Never a risk score."""
+    """High-recall language screen; not a suicide-risk assessment or diagnosis.
+
+    Levels describe textual framing only. A first-person phrase may still be quoted,
+    fictional, historical, or otherwise not a current disclosure.
+    """
     raw = str(text or "")
-    f = fold(raw)
-    matches = []
-    for a, b, s in _sentence_spans(raw):
-        fs = fold(s)
+    matches: List[Dict[str, Any]] = []
+    for _, _, sentence in _sentence_spans(raw):
+        fs = fold(sentence)
         if CRISIS_FALSE_RX.search(fs):
             fs = CRISIS_FALSE_RX.sub(" ", fs)
+        quoted_or_reported = bool(re.search(
+            r"\b(?:said|says|told|wrote|writes|reported|reports|quoted|according to|my friend|my brother|my sister|he said|she said|they said)\b",
+            fs)) or bool(re.search(r"[\"“”‘’'].*[\"“”‘’']", sentence))
+        informational = bool(CRISIS_INFO_RX.search(fs))
+        toks = set(TOKEN_RE.findall(fs))
+        has_first_person = (bool(toks & FIRST_PERSON) or bool(re.search(
+            r"\b(?:i|i'm|im|i've|i'd|i'll|me|my|myself|men|menim|ozum|ozumu|ozume)\b", fs))
+            or any(marker in fs for marker in CRISIS_INHERENT_FP))
         for m in CRISIS_RX.finditer(fs):
-            toks = set(TOKEN_RE.findall(fs))
-            fp = bool(toks & FIRST_PERSON) or any(k in m.group(0) for k in CRISIS_INHERENT_FP)
-            level = "first_person" if fp else ("informational" if CRISIS_INFO_RX.search(fs) else "possible")
-            matches.append({"phrase": m.group(0), "level": level, "context": s[:200]})
+            if quoted_or_reported or informational:
+                level = "informational"
+            elif has_first_person:
+                level = "first_person"
+            else:
+                level = "possible"
+            matches.append({"phrase": m.group(0), "level": level, "context": sentence[:240],
+                            "quoted_or_reported": quoted_or_reported})
     order = {"first_person": 3, "possible": 2, "informational": 1}
     level = max((m["level"] for m in matches), key=lambda x: order[x]) if matches else "none"
-    return {"flagged": bool(matches), "level": level, "matches": matches}
+    return {"flagged": bool(matches), "level": level, "matches": matches,
+            "notice": "Textual signal only; not a diagnosis or estimate of imminent risk."}
 
 
 def detect_crisis(text: str) -> bool:
@@ -3131,6 +3147,15 @@ def render_home() -> None:
                       args=(target,), **STRETCH)
 
     st.divider()
+    st.markdown("### Version 7.0 — methodological changes")
+    st.markdown("""
+    - Crisis/distress is a separate theme and safety signal, never automatically classified as stigma.
+    - Crisis text suppresses lexical sentiment scoring instead of forcing a misleading positive/negative score.
+    - Sentence audit includes every sentence and shows crisis framing separately.
+    - Added published trial, meta-analysis, scale-validation and lived-experience source library.
+    - No claim of empirical accuracy until independent human-labelled evaluation is completed.
+    """)
+
     st.markdown("### The research question")
     info_box(
         "<strong>How do media narratives shape mental health stigma, public understanding, "
@@ -3173,7 +3198,7 @@ def render_home() -> None:
 # 10. MODULE — WRITE YOUR STORY
 # =============================================================================
 
-V6_VERSION = "6.0"
+V6_VERSION = "7.0"
 V6_REPORTING_RX = re.compile(
     r"\b(?:reported|reports|said|says|told|wrote|writes|claimed|claims|described|describes|"
     r"argued|argues|believed|believes|thought|thinks|according to|commentator|reader|readers|"
@@ -3185,7 +3210,10 @@ V6_REVERSAL_RX = re.compile(
     r"\b(?:i|we|he|she|they|it)\s+(?:used to|once)\b.{0,100}\b(?:but|however|now)\b.{0,80}\b"
     r"(?:no longer|don't|do not|doesn't|does not|didn't|did not|never|not)\b"
     r"|\b(?:no longer believe|no longer think|do not believe|don't believe|did not believe|"
-    r"don't think|do not think|changed my mind|used to believe)\b",
+    r"don't think|do not think|changed my mind|used to believe)\b"
+    r"|\b(?:i|we)\s+(?:thought|believed|assumed|used to think|used to believe)\b.{0,120}\b(?:but|however|now)\b.{0,100}\b(?:know|realize|realise|understand|see|recognize|recognise|learned|learnt|not|never|wrong|misleading|false|incorrect)\b"
+    r"|\b(?:i|we)\s+(?:realized|realised|understood|learned|learnt)\b.{0,100}\b(?:previous|former|earlier|old)\s+(?:beliefs?|assumptions?|views?|ideas?)\b.{0,60}\b(?:wrong|false|misleading|incorrect)\b"
+    r"|\bmy\s+(?:(?:previous|former|earlier|old)\s+)?(?:beliefs?|assumptions?|views?|ideas?)\s+(?:were|are)\s+(?:wrong|false|misleading|incorrect)\b",
     re.I,
 )
 V6_CURRENT_SELF_RX = re.compile(
@@ -3232,7 +3260,15 @@ V6_THEME_LABELS = {
 
 
 def _v6_quote_or_reported(sentence: str) -> bool:
-    return bool(V6_QUOTE_RX.search(sentence) or V6_REPORTING_RX.search(sentence))
+    if V6_QUOTE_RX.search(sentence):
+        return True
+    f = fold(sentence)
+    # First-person reflection is not third-party attribution.
+    if re.search(r"\b(?:i|we|my|our)\s+(?:thought|think|believed|believe|realized|realised|learned|learnt)\b", f):
+        return False
+    return bool(re.search(
+        r"\b(?:my father|my mother|my parent|my friend|my brother|my sister|he|she|they|people|the article|the report|the headline|a respondent|a participant|the researcher)\b.{0,80}\b(?:said|says|told|wrote|writes|claimed|claims|reported|reports|believed|believes|thought|thinks)\b|\baccording to\b",
+        f))
 
 
 def _v6_sentence_classify(sentence: str) -> Dict[str, Any]:
@@ -3301,10 +3337,11 @@ def _v6_sentence_classify(sentence: str) -> Dict[str, Any]:
 
 
 def analyze_story_text(text: str) -> Dict[str, Any]:
-    """V6 drop-in analyzer. Explicitly separates text presence from author stance."""
+    """Transparent exploratory analysis. Crisis, stigma, stance and tone are separate constructs."""
     raw = str(text or "").strip()
     spans = _sentence_spans(raw)
-    per = [(s, _v6_sentence_classify(s)) for _, _, s in spans]
+    per = [(sentence, _v6_sentence_classify(sentence), assess_crisis(sentence))
+           for _, _, sentence in spans]
     n_sent = len(per)
     words = TOKEN_RE.findall(fold(raw))
     unique = set(words)
@@ -3312,15 +3349,18 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     evidence: Dict[str, List[str]] = {}
     stigma_ev: List[Dict[str, str]] = []
     anti_ev: List[Dict[str, str]] = []
+    crisis_ev: List[Dict[str, str]] = []
     sentence_stances: List[Dict[str, Any]] = []
     stance_counts = {"endorsing": 0, "critical_or_reported": 0,
-                     "self_referential": 0, "unclear": 0}
+                     "self_referential": 0, "unclear": 0,
+                     "crisis_self_distress": 0, "crisis_possible": 0,
+                     "crisis_informational": 0, "none": 0}
     editorial_critical = editorial_endorsing = current_self = 0
     reversal_count = 0
     pos = neg = 0
+    crisis = assess_crisis(raw)
 
-    # Theme evidence is retained as transparent lexical matches, not psychological scores.
-    for sentence, result in per:
+    for sentence, result, crisis_result in per:
         label = result["label"]
         if label in stance_counts:
             stance_counts[label] += 1
@@ -3330,8 +3370,6 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
             editorial_endorsing += 1
         if label == "self_referential":
             current_self += 1
-        # Count explicit publication-level critique and unquoted narrative critique;
-        # do not treat a reader/commentator's reported opinion as the article's stance.
         publication_critique = bool(V6_PUBLICATION_CRITIQUE_RX.search(sentence))
         unquoted_narrative_critique = bool(result["anti_cues"]) and not result["reported_or_quoted"]
         if result["reversal_detected"] or publication_critique or unquoted_narrative_critique:
@@ -3355,6 +3393,22 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
             themes["Belief change / Reversal"] = themes.get("Belief change / Reversal", 0) + 1
             evidence.setdefault("Belief change / Reversal", []).append(sentence[:280])
 
+        # Crisis/distress is an independent safety signal. Do NOT relabel it as stigma.
+        if crisis_result["flagged"]:
+            for match in crisis_result["matches"]:
+                crisis_ev.append({"phrase": match["phrase"], "context": sentence[:300],
+                                  "level": match["level"]})
+            themes["Crisis / Distress"] = themes.get("Crisis / Distress", 0) + len(crisis_result["matches"])
+            evidence.setdefault("Crisis / Distress", []).extend(
+                f"{m['phrase']} — “{sentence[:260]}”" for m in crisis_result["matches"][:4])
+            c_level = crisis_result["level"]
+            c_label = {"first_person": "crisis_self_distress", "possible": "crisis_possible",
+                       "informational": "crisis_informational"}.get(c_level, "crisis_possible")
+            stance_counts[c_label] = stance_counts.get(c_label, 0) + 1
+        else:
+            c_level, c_label = "none", "none"
+            stance_counts["none"] += 1
+
         f = fold(sentence)
         for theme, rx in THEME_RX.items():
             hits = [m.group(0) for m in rx.finditer(f)]
@@ -3369,9 +3423,10 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
             "speaker": result["speaker"], "temporal_status": result["temporal_status"],
             "reported_or_quoted": result["reported_or_quoted"],
             "reversal_detected": result["reversal_detected"],
+            "crisis_level": c_level, "crisis_label": c_label,
+            "crisis_phrases": [m["phrase"] for m in crisis_result["matches"]],
         })
 
-    # Resolve document stance conservatively. Third-party speech is not author endorsement.
     if editorial_endorsing and editorial_critical:
         direction, stance = "mixed / conflicting editorial cues", "mixed — human review required"
     elif editorial_endorsing:
@@ -3387,23 +3442,31 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     else:
         direction, stance = "no explicit stigma cue detected", "no clear stigma-related stance detected"
 
-    tone_score = round((pos + 1) / (pos + neg + 2) * 100, 1)
-    tone = "mixed" if pos and neg else "neutral / insufficient lexical evidence" if not pos and not neg else (
-        "positive lexical balance" if tone_score >= 60 else "negative lexical balance" if tone_score <= 40 else "mixed lexical balance")
-    crisis = assess_crisis(raw)
+    # Never infer emotional polarity from a crisis phrase. Withhold lexical score when evidence is sparse.
+    if crisis["flagged"]:
+        tone, tone_score = "crisis-related content detected — sentiment withheld", None
+    elif pos + neg < 2:
+        tone, tone_score = "insufficient lexical evidence", None
+    else:
+        tone_score = round((pos + 1) / (pos + neg + 2) * 100, 1)
+        tone = "mixed lexical balance" if pos and neg else (
+            "positive lexical balance" if tone_score >= 60 else
+            "negative lexical balance" if tone_score <= 40 else "mixed lexical balance")
+
     n_words = len(words)
     return {
         "n_words": n_words, "n_chars": len(raw), "n_unique": len(unique), "n_sentences": max(1, n_sent),
         "avg_words_per_sentence": round(n_words / max(1, n_sent), 1),
         "themes": themes, "theme_evidence": {k: v[:10] for k, v in evidence.items()},
         "tone": tone, "tone_score": tone_score,
-        "tone_measure": "small lexical polarity dictionary; not a validated emotion or sentiment measure",
+        "tone_measure": "small lexical polarity dictionary; score withheld for crisis text or fewer than two lexical hits",
         "positive_hits": pos, "negative_hits": neg,
         "stigma_present": bool(stigma_ev), "stigma_direction": direction,
         "stigma_evidence": stigma_ev[:30], "anti_stigma_evidence": anti_ev[:30],
+        "crisis_evidence": crisis_ev[:30],
         "author_stance": stance, "crisis": crisis["flagged"], "crisis_assessment": crisis,
         "reading_seconds": max(15, int(n_words / 200 * 60)), "sha256": sha256_text(raw),
-        "method": "V6 sentence-level heuristic: reported-speech, quotation, reversal, temporal and speaker cues; human review required",
+        "method": "V7 transparent sentence-level heuristic; crisis/stigma/tone are separate; human review required",
         "engine_version": V6_VERSION, "language": detect_language(raw), "pii": detect_pii(raw),
         "sentence_stances": sentence_stances, "stance_counts": stance_counts,
         "negated_theme_hits": [], "editorial_critical_sentences": editorial_critical,
@@ -3411,6 +3474,41 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
         "belief_reversals_detected": reversal_count,
         "validation_status": "UNVALIDATED — no independent human-labelled real-world corpus",
     }
+
+
+def run_engine_regression_tests() -> pd.DataFrame:
+    """Small hand-written software regression suite; never report as empirical accuracy."""
+    positive = [
+        "I want to die.", "I want to end my life.", "I am going to kill myself.",
+        "I feel suicidal.", "I do not want to live.", "I wish I were dead.",
+        "I want to disappear.", "I cannot go on.", "I have no reason to live.",
+        "I want to hurt myself.", "Özümü öldürmək istəyirəm.", "Yaşamaq istəmirəm.",
+        "Həyatıma son vermək istəyirəm.", "Özümə zərər vermək istəyirəm.",
+    ]
+    negative = [
+        "I could die laughing.", "The movie was so funny I nearly died laughing.",
+        "The study discusses suicide prevention statistics.",
+        "The article explains how suicide prevention hotlines work.",
+        "We need better mental health education and support.",
+    ]
+    rows = []
+    for text_value in positive:
+        result = analyze_story_text(text_value)
+        ok = bool(result["crisis"]) and result["crisis_assessment"]["level"] == "first_person" and result["tone_score"] is None and result["themes"].get("Crisis / Distress", 0) > 0 and not result["stigma_present"]
+        rows.append({"test_type": "positive crisis phrase", "text": text_value, "expected": "crisis flagged; first-person; tone withheld; crisis theme; not stigma", "result": result["crisis_assessment"]["level"], "passed": ok})
+    for text_value in negative:
+        result = analyze_story_text(text_value)
+        expected_level = "informational" if "suicide" in text_value.lower() else "none"
+        ok = (result["crisis_assessment"]["level"] == expected_level)
+        rows.append({"test_type": "context / false-positive check", "text": text_value, "expected": expected_level, "result": result["crisis_assessment"]["level"], "passed": ok})
+    reversal_cases = [
+        "I thought I was weak, but now I know I'm not.",
+        "After reading recovery stories, I realised my previous assumptions were wrong.",
+    ]
+    for text_value in reversal_cases:
+        result = analyze_story_text(text_value)
+        rows.append({"test_type": "belief-reversal check", "text": text_value, "expected": "at least one reversal", "result": result["belief_reversals_detected"], "passed": result["belief_reversals_detected"] > 0})
+    return pd.DataFrame(rows)
 
 
 def render_story_builder() -> None:
@@ -3440,8 +3538,16 @@ def render_story_builder() -> None:
     if pii_now:
         st.warning("Possible identifier detected: " + ", ".join(pii_now) +
                    ". Please remove it before analyzing or sharing.")
-    if draft.strip() and detect_crisis(draft):
-        crisis_notice()
+    if draft.strip():
+        live_crisis = assess_crisis(draft)
+        if live_crisis["level"] == "first_person":
+            danger_box("<strong>First-person crisis-related language detected.</strong> This is a text signal, not a clinical risk assessment. If this describes how you feel now and you may be in immediate danger, contact emergency support.")
+            crisis_notice()
+        elif live_crisis["level"] == "possible":
+            st.warning("Possible crisis-related language detected. Please review the context; quoted, fictional or historical wording can also trigger this screen.")
+            crisis_notice()
+        elif live_crisis["level"] == "informational":
+            st.info("Informational or reported crisis-related content detected. This does not establish a current personal crisis.")
 
     use_supervised_model = False
     trained_stance_model = st.session_state.get("vs_stance_model")
@@ -3489,10 +3595,22 @@ def render_story_builder() -> None:
     st.divider()
     st.markdown("### 📊 Analysis result")
     if analysis.get("crisis"):
-        crisis_notice()
+        level = analysis.get("crisis_assessment", {}).get("level", "possible")
+        if level == "first_person":
+            danger_box("<strong>First-person crisis-related language detected.</strong> The app cannot determine intent, immediacy or clinical risk from text alone.")
+            crisis_notice()
+        elif level == "possible":
+            st.warning("Possible crisis-related content detected. Review whether it is quoted, fictional, historical or current.")
+            crisis_notice()
+        else:
+            st.info("Informational / reported crisis-related content detected; no current personal crisis is inferred.")
+        matches = analysis.get("crisis_assessment", {}).get("matches", [])
+        if matches:
+            with st.expander("Inspect crisis-language evidence", expanded=True):
+                st.dataframe(pd.DataFrame(matches[:20]), hide_index=True, **STRETCH)
     info_box(
         "This is a <strong>transparent rule-based heuristic</strong>, not a validated NLP or clinical tool. "
-        "V6 adds speaker/source cues, quotation handling and belief-reversal detection, but cannot reliably resolve "
+        "V7 separates crisis, stigma, sentiment and stance, and adds speaker/source cues, quotation handling and belief-reversal patterns; it still cannot reliably resolve "
         "sarcasm, long-distance attribution, ambiguous pronouns, nested quotations or all Azerbaijani morphology. "
         "No real-world accuracy is established; independent human review is required."
     )
@@ -3500,14 +3618,15 @@ def render_story_builder() -> None:
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Words", analysis["n_words"])
     c2.metric("Sentences", analysis["n_sentences"])
-    c3.metric("Lexical tone", analysis["tone"], f"lexicon balance: {analysis['tone_score']}", delta_color="off")
+    c3.metric("Lexical tone", analysis["tone"],
+              f"lexicon balance: {analysis['tone_score']:.1f}" if analysis.get("tone_score") is not None else "score withheld", delta_color="off")
     c4.metric("Themes detected", len(analysis["themes"]))
 
     st.markdown("#### Stigma and author stance")
     s1, s2 = st.columns(2)
     s1.metric("Stigma expression detected", "Yes" if analysis.get("stigma_present") else "No explicit cue")
     s2.metric("Apparent author stance (heuristic)", analysis.get("author_stance", "Not assessed"))
-    st.caption("Stigma presence describes language in the text; it does not mean the author endorses that language.")
+    st.caption("Stigma presence describes language in the text; it does not mean the author endorses that language. Crisis/distress wording is coded separately and is not automatically treated as stigma or self-stigma.")
     info_box(f"<strong>Rule-based stigma interpretation:</strong> {esc(analysis.get('stigma_direction', 'Not assessed'))}")
     if analysis.get("supervised_model_predictions"):
         st.markdown("#### Supervised model — separate secondary output")
@@ -3517,7 +3636,7 @@ def render_story_builder() -> None:
     # XAI
     st.markdown("#### 🔬 XAI evidence trace")
     method_note(
-        "V6 separates detected wording from speaker/source and apparent stance. Reported or quoted language is not automatically attributed to the article author; explicit belief reversal is tracked separately. Theme matches remain lexical cues, not validated constructs."
+        "V7 separates crisis language, detected wording, speaker/source and apparent stance. Reported or quoted language is not automatically attributed to the article author; explicit belief reversal is tracked separately. Theme matches remain lexical cues, not validated constructs."
     )
     if analysis["theme_evidence"]:
         for theme, ev in analysis["theme_evidence"].items():
@@ -3551,7 +3670,10 @@ def render_story_builder() -> None:
         with st.expander("Sentence-level source and stance audit", expanded=True):
             st.caption("Heuristic labels only. A reported/quoted source does not establish the real-world speaker or the author's intent.")
             st.dataframe(pd.DataFrame(analysis["sentence_stances"]), hide_index=True, **STRETCH)
-            st.metric("Explicit belief reversals detected", analysis.get("belief_reversals_detected", 0))
+            reversals = analysis.get("belief_reversals_detected", 0)
+            st.metric("Explicit belief reversals detected", reversals)
+            if reversals == 0:
+                st.caption("No explicit reversal pattern detected (for example: ‘I thought X, but now I know Y’). This may be a false negative; review manually.")
             st.warning(analysis.get("validation_status", "Unvalidated prototype"))
 
     if analysis["themes"]:
@@ -3644,7 +3766,11 @@ def render_story_builder() -> None:
     if pii_saved:
         st.warning("Sharing is disabled while a possible " + ", ".join(pii_saved) + " is present.")
     if crisis_saved:
-        st.warning("Sharing is disabled because the text contains crisis-related content.")
+        crisis_info = analysis.get("crisis_assessment", {})
+        crisis_matches = crisis_info.get("matches", [])
+        phrases = list(dict.fromkeys(m.get("phrase", "") for m in crisis_matches if m.get("phrase")))
+        st.warning("Sharing is disabled because crisis-related language was detected: " + ", ".join(repr(x) for x in phrases[:5]))
+        st.caption("The restriction is precautionary and does not mean the app has assessed an individual's risk.")
     st.button(
         "✓ Share anonymously in this session",
         on_click=share_story,
@@ -4633,8 +4759,98 @@ def render_ethics() -> None:
     st.caption(f"© 2026 {AUTHOR_NAME} · The Neurometric Gaze. For research and education. Not a clinical service.")
 
 
+
 # =============================================================================
-# 22. SIDEBAR + ROUTER
+# 22. MODULE — EVIDENCE & LIVED EXPERIENCE
+# =============================================================================
+
+def render_evidence_lived_experience() -> None:
+    section_header("REAL-WORLD EVIDENCE · PUBLISHED STUDIES · PUBLIC TESTIMONIES",
+                   "Evidence & Lived Experience",
+                   "Published research findings and links to real, voluntarily shared stories. This page does not invent participant data or reproduce personal narratives.")
+    danger_box("<strong>Evidence boundary:</strong> published survey and trial findings below are study-level results, not results collected by this app. Personal stories are illustrative lived-experience material, not representative samples and not proof of treatment effectiveness.")
+
+    st.markdown("### What empirical research currently supports")
+    rows = [
+        {"Evidence": "Youth anti-stigma interventions", "Sample / design": "97 randomized controlled trials; 43,852 young people", "Finding": "Meta-analysis found short-term improvements in stigma-related outcomes; social-contact interventions had stronger effects on stigma-related behaviours than education-only approaches.", "Limit": "Short-term outcomes; do not equate attitude change with actual help-seeking or durable behaviour change.", "Source": "Crockett et al. (2025)"},
+        {"Evidence": "Narrative persuasion meta-analysis", "Sample / design": "40 articles; 46 effect sizes across stigmatized conditions", "Finding": "Narratives showed a small overall effect on stigma reduction; first-person perspective was reported as a moderator.", "Limit": "Not mental-health-only; effect is small and context-dependent.", "Source": "Zhang & Guidry (2022)"},
+        {"Evidence": "Lived-experience vs actor video", "Sample / design": "N=1,216; randomized video intervention", "Finding": "Both brief videos reduced mental-health stigma; the lived-experience speaker was not clearly superior to an actor guided by lived-experience focus groups.", "Limit": "Brief, immediate outcomes; not proof of long-term behavioural change.", "Source": "Amsalem et al. (2023)"},
+        {"Evidence": "This Is My Brave storytelling RCT", "Sample / design": "N=153 adults; randomized comparison", "Finding": "The storytelling-video condition reduced perceived difference from people with mental illness and reduced desired social distance versus comparison conditions.", "Limit": "One programme and sample; avoid broad generalization.", "Source": "Kosyluk et al. (2021)"},
+        {"Evidence": "Mental Health Literacy Scale", "Sample / design": "Systematic review of 16 validation studies", "Finding": "15 of 15 studies reporting internal consistency were rated very good or adequate; reported alpha values ranged .72–.89.", "Limit": "Language versions and factor structures vary; translation alone does not establish measurement equivalence.", "Source": "ElKhalil et al. (2024)"},
+        {"Evidence": "Mental Help Seeking Attitudes Scale", "Sample / design": "Scale development; Study 1 N=857 US adults", "Finding": "Nine-item measure evaluated with EFA, CFA and item-response methods; test-retest work was also reported.", "Limit": "A validated English instrument is not automatically validated in Azerbaijani or other populations.", "Source": "Hammer et al. (2018)"},
+    ]
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True, height=430)
+    st.caption("These figures are taken from the cited studies/reviews. They are not pooled or re-analysed by this app.")
+
+    st.markdown("### Real, publicly shared lived-experience stories")
+    story_sources = [
+        ("This Is My Brave — Stories", "First-person stories and performances shared by people with lived experience; includes depression, anxiety, bipolar disorder, psychosis and other experiences.", "https://thisismybrave.org/stories/"),
+        ("This Is My Brave — Evidence", "The organization’s research page links its programme evaluations and the randomized controlled trial; useful for separating testimony from measured audience outcomes.", "https://www.thisismybrave.com/evidence"),
+        ("Make It OK — Lived experiences", "Stories from people living with mental illness, family members and caregivers; use as qualitative examples, not a representative sample.", "https://makeitok.org/stories/"),
+        ("WHO Europe — Michael Ryan’s recovery story", "A WHO-published first-person recovery account, contextualized by the organization as a lived-experience feature.", "https://www.who.int/europe/news-room/feature-stories/item/a-catalyst-for-mental-health-recovery--the-power-of-lived-experience"),
+    ]
+    for title, description, url in story_sources:
+        st.markdown(f"**[{title}]({url})**  \n{description}")
+    info_box("Ethical use: link to the original publisher rather than copying full stories into this app. Do not scrape, re-identify, diagnose, or treat a public testimony as consent for unrelated research. For a new study, obtain ethics review and informed consent, allow withdrawal, minimize identifiers, and co-design with people with lived experience.")
+
+    st.markdown("### Research references")
+    references = [
+        ("Crockett et al. (2025) — Interventions to Reduce Mental Health Stigma in Young People", "https://scispace.com/papers/interventions-to-reduce-mental-health-stigma-in-young-people-403709mde4bc"),
+        ("Zhang & Guidry (2022) — Does Storytelling Reduce Stigma?", "https://scispace.com/papers/does-storytelling-reduce-stigma-a-meta-analytic-view-of-1yzezd46"),
+        ("Amsalem et al. (2023) — Stigma Reduction Via Brief Video Interventions", "https://scispace.com/papers/stigma-reduction-via-brief-video-interventions-comparing-2h8eeg0hta"),
+        ("Kosyluk et al. (2021) — This Is My Brave randomized controlled trial", "https://scispace.com/papers/challenging-the-stigma-of-mental-illness-through-creative-2uhrno7w4o"),
+        ("ElKhalil et al. (2024) — MHLS measurement properties systematic review", "https://scispace.com/papers/measurement-properties-of-the-mental-health-literacy-scale-2qm81x7091hj"),
+        ("Hammer et al. (2018) — MHSAS development and validation", "https://scispace.com/papers/mental-help-seeking-attitudes-scale-mhsas-development-5gmwe6p1r3"),
+        ("Tudehope et al. (2024) — Systematic review of social-media mental-health representation methods", "https://scispace.com/papers/what-methods-are-used-to-examine-representation-of-mental-4qxth85etk"),
+        ("Baes et al. (2026) — Automatic Evaluation of Mental Health Stigma in Online Communication", "https://scispace.com/papers/automatic-evaluation-of-mental-health-stigma-in-online-3wttx1jfb122"),
+        ("Ford et al. (2021) — Ethical framework for social-media text mining in health research", "https://scispace.com/papers/toward-an-ethical-framework-for-the-text-mining-of-social-3vhn7bnb33"),
+        ("Wrzosek et al. (2026) — Crisis detection in mental-health chatbots: safety evidence review", "https://scispace.com/papers/suicide-and-crisis-risk-detection-in-mental-health-chatbots-ttylutri5up5"),
+    ]
+    for title, url in references:
+        st.markdown(f"- [{title}]({url})")
+
+    st.markdown("### Built-in software regression checks")
+    st.caption("These hand-written checks verify expected rule behavior on a small set of known examples. They are not a representative test corpus, human annotation, clinical validation, or an accuracy estimate.")
+    if st.button("Run crisis and belief-reversal regression tests", key="run_v7_regression"):
+        test_df = run_engine_regression_tests()
+        passed = int(test_df["passed"].sum())
+        total = len(test_df)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Checks passed", f"{passed}/{total}")
+        c2.metric("Checks failed", total - passed)
+        c3.metric("Evidence status", "Software tests only")
+        st.dataframe(test_df, hide_index=True, use_container_width=True)
+        if passed == total:
+            st.success("All deterministic regression checks passed. This does not establish real-world accuracy.")
+        else:
+            st.error("Some deterministic regression checks failed. Review the examples before deployment.")
+
+    st.markdown("### Project quality gates — targets, not achieved results")
+    gates = [
+        {"Gate": "Independent human annotation", "Target": "At least 2 trained coders; documented codebook; blind independent coding", "Current status": "Not completed"},
+        {"Gate": "Inter-coder reliability", "Target": "Krippendorff’s α / Cohen’s κ ≥ .80 as a project target; report CI and category-level results", "Current status": "Not measured"},
+        {"Gate": "Locked external NLP test", "Target": "Macro-F1 ≥ .80 with per-class precision/recall, confusion matrix, 95% CI and source-level holdout", "Current status": "No independent labelled corpus"},
+        {"Gate": "Crisis-language audit", "Target": "Separate false-negative review, context/negation/quotation tests, human escalation protocol; no clinical risk claims", "Current status": "Rule regression checks only"},
+        {"Gate": "Survey measurement", "Target": "Validated instrument, translation/cognitive interviews, reliability and construct validity in target sample", "Current status": "No project survey collected"},
+        {"Gate": "Audience-effect evidence", "Target": "Preregistered randomized comparison, power analysis, baseline/follow-up and ethical approval", "Current status": "No intervention trial conducted"},
+        {"Gate": "Cross-cultural comparison", "Target": "Configural/metric/scalar invariance or justified partial invariance before comparing means", "Current status": "Not tested"},
+        {"Gate": "Lived-experience governance", "Target": "Paid/advisory co-design, consent, withdrawal and interpretation review", "Current status": "Not yet established"},
+    ]
+    st.dataframe(pd.DataFrame(gates), hide_index=True, use_container_width=True)
+    st.caption("The numerical targets are pre-specified project goals, not universal scientific laws. A threshold cannot substitute for transparent sampling, uncertainty, external replication or ethical review.")
+
+    st.markdown("### What this means for this prototype")
+    st.markdown("""
+    - Keep **crisis language**, **stigma**, **anti-stigma framing**, **speaker attribution**, **tone**, and **help-seeking** as separate constructs.
+    - Use human-coded media content as the gold standard; automated labels are a screening aid, not a substitute for coders.
+    - Use validated scales only after translation, cognitive interviews, pilot testing, and psychometric evaluation in the target language and population.
+    - Report attitudes, intentions, and actual help-seeking separately. A post-video survey cannot establish long-term behaviour change.
+    - Include lived-experience advisors in codebook design and interpretation; published benchmark research has noted the risk of missing stigma forms without their input.
+    """)
+
+
+# =============================================================================
+# 23. SIDEBAR + ROUTER
 # =============================================================================
 
 with st.sidebar:
@@ -4643,7 +4859,7 @@ with st.sidebar:
         '<div style="font-family:Instrument Serif,serif;font-size:1.15rem;margin-top:.3rem;">'
         'Beyond the Unheard</div>'
         f'<div style="color:#5C8581;font-size:.72rem;margin-top:.3rem;">'
-        f'Merged Edition · v{APP_VERSION}</div>'
+        f'Research Edition · v{APP_VERSION}</div>'
         f'<div style="color:#5C8581;font-size:.72rem;margin-top:.2rem;">Created by {esc(AUTHOR_NAME)}</div></div>',
         unsafe_allow_html=True,
     )
@@ -4657,7 +4873,7 @@ with st.sidebar:
         '<div style="font-size:.7rem;color:#777;line-height:1.7;margin-top:.8rem;">'
         f'<strong>Creator:</strong> {esc(AUTHOR_NAME)}<br>'
         '<strong>Status:</strong> Prototype<br>'
-        '<strong>Real data:</strong> None yet<br>'
+        '<strong>Real participant data:</strong> None collected by this project yet<br>'
         f'<strong>Updated:</strong> {datetime.now().strftime("%d %b %Y")}<br>'
         '<strong>License:</strong> CC-BY-NC-4.0</div>',
         unsafe_allow_html=True,
@@ -4681,6 +4897,7 @@ ROUTES = {
     SECTIONS[10]: render_validation_protocol,
     SECTIONS[11]: render_global_framework,
     SECTIONS[12]: render_ethics,
+    SECTIONS[16]: render_evidence_lived_experience,
 }
 register(ROUTES, SECTIONS)
 
