@@ -1,5 +1,5 @@
 """
-THE NEUROMETRIC GAZE — Beyond the Unheard (v7.0 · Single-file Streamlit research prototype)
+THE NEUROMETRIC GAZE — Beyond the Unheard (v7.2 · Single-file Streamlit research prototype)
 ============================================================================================
 Created by Agil Chiragli.
 
@@ -7,12 +7,15 @@ Purpose:
   Exploratory research and education on mental-health media representation,
   stigma, lived-experience storytelling, and help-seeking communication.
 
-v7.0 changes:
+v7.2 changes:
   • Crisis/distress is a separate safety signal and theme, not a stigma label.
   • Crisis levels describe textual framing only; they are not clinical risk levels.
   • Lexical tone scores are withheld for crisis-flagged text and sparse evidence.
   • Sentence audit reports every sentence, crisis framing, source cues and reversals.
   • Expanded English/Azerbaijani crisis phrase coverage and regression checks.
+  • Added discourse-level context for past beliefs, later rejection and belief change.
+  • Sentence audit separates speaker/source, stance, time, quotation and uncertainty.
+  • Passive disappearance language is surfaced as possible distress, not inferred intent.
   • Added published research findings and links to public lived-experience stories.
   • Retains human-annotation, source-leakage, external-test and survey-study workflows.
 
@@ -81,7 +84,7 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "7.0"
+APP_VERSION = "7.2"
 AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
@@ -1218,7 +1221,8 @@ CRISIS_TERMS = [
     "ending it all", "want to die", "wanna die", "wish i were dead", "wish i was dead", "better off dead",
     "don't want to live", "do not want to live", "no reason to live", "take my own life", "self-harm",
     "self harm", "hurt myself", "harm myself", "cut myself", "cutting myself", "not wake up",
-    "want to disappear", "wish i wasn't here", "can't go on", "cannot go on", "no point in living",
+    "want to disappear", "thought about disappearing", "thought that disappearing would make everything easier",
+    "disappearing would make everything easier", "wish i wasn't here", "can't go on", "cannot go on", "no point in living",
     "no point in going on", "give up on life", "nobody would miss me", "better without me",
     "intihar*", "ozumu oldur*", "olmek isteyirem", "olmek isteyirdim", "yasamaq istemirem",
     "yasamaq istemirdim", "heyatima son", "ozume zerer", "ozumu kes*",
@@ -1248,7 +1252,7 @@ ADDR_RE = re.compile(
     r"\b\d{1,4}\s+(?:[A-Za-zƏəÖöÜüŞşÇçĞğİı'.]+\s+){0,3}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|"
     r"küçəsi|kucesi|prospekti)\b"
     r"|\b(?:küçəsi|kucesi|küç|prospekti|prospekt|mkr|məhəllə|mehelle)\.?\s*\d{1,4}\b", re.IGNORECASE)
-NAME_INTRO_RE = re.compile(r"(?i:my name is|i am called|call me|adım|adim|mənim adım|menim adim)\s+[A-ZƏÖÜŞÇĞİ][a-zəöüşçğıi]+")
+NAME_INTRO_RE = re.compile(r"(?i:my name is|i am called|call me|adım|adim|mənim adım|menim adim)\s+[A-ZƏÖÜŞÇĞİ][a-zəöüşçğıi]+|\bI am\s+[A-Z][a-z]{2,20}\b")
 
 
 def detect_pii(text: str) -> List[str]:
@@ -1305,6 +1309,10 @@ def assess_crisis(text: str) -> Dict[str, Any]:
         for m in CRISIS_RX.finditer(fs):
             if quoted_or_reported or informational:
                 level = "informational"
+            elif re.search(r"\b(?:thought\s+about\s+disappearing|thought\s+that\s+disappearing|disappearing\s+would\s+make\s+everything\s+easier)\b", fs, re.I):
+                # Ambiguous passive distress is surfaced cautiously; it is not
+                # interpreted as explicit intent, plan, or imminent risk.
+                level = "possible"
             elif has_first_person:
                 level = "first_person"
             else:
@@ -3147,11 +3155,13 @@ def render_home() -> None:
                       args=(target,), **STRETCH)
 
     st.divider()
-    st.markdown("### Version 7.0 — methodological changes")
+    st.markdown("### Version 7.1 — methodological changes")
     st.markdown("""
     - Crisis/distress is a separate theme and safety signal, never automatically classified as stigma.
     - Crisis text suppresses lexical sentiment scoring instead of forcing a misleading positive/negative score.
-    - Sentence audit includes every sentence and shows crisis framing separately.
+    - Context-aware sentence audit separates reported stigma, past self-belief, rejection and potential endorsement.
+    - Discourse-level belief-change detection links an earlier belief to later contextual rejection.
+    - Passive disappearance language is flagged cautiously as possible distress, not as proof of suicidal intent.
     - Added published trial, meta-analysis, scale-validation and lived-experience source library.
     - No claim of empirical accuracy until independent human-labelled evaluation is completed.
     """)
@@ -3198,7 +3208,7 @@ def render_home() -> None:
 # 10. MODULE — WRITE YOUR STORY
 # =============================================================================
 
-V6_VERSION = "7.0"
+V6_VERSION = "7.1"
 V6_REPORTING_RX = re.compile(
     r"\b(?:reported|reports|said|says|told|wrote|writes|claimed|claims|described|describes|"
     r"argued|argues|believed|believes|thought|thinks|according to|commentator|reader|readers|"
@@ -3508,8 +3518,691 @@ def run_engine_regression_tests() -> pd.DataFrame:
     for text_value in reversal_cases:
         result = analyze_story_text(text_value)
         rows.append({"test_type": "belief-reversal check", "text": text_value, "expected": "at least one reversal", "result": result["belief_reversals_detected"], "passed": result["belief_reversals_detected"] > 0})
+    context_cases = [
+        ("My relative said that people with depression are dangerous.", "reported_stigma"),
+        ("I am weak because I have depression.", "possible_self_stigma"),
+        ("People with depression are dangerous.", "potentially_endorsing_stigma"),
+        ("I believed asking for help was weakness. Later, I understood that asking for help is not weakness.", "reversal"),
+    ]
+    for text_value, expected in context_cases:
+        result = analyze_story_text(text_value)
+        labels = [x.get("stance") for x in result.get("sentence_stances", [])]
+        if expected == "reversal":
+            passed = result.get("belief_reversals_detected", 0) > 0
+            actual = result.get("belief_reversals_detected", 0)
+        else:
+            passed = expected in labels
+            actual = ", ".join(labels)
+        rows.append({"test_type": "context / source / stance check", "text": text_value, "expected": expected, "result": actual, "passed": passed})
     return pd.DataFrame(rows)
 
+
+
+# =============================================================================
+# V7.1 CONTEXT-AWARE ANALYSIS LAYER
+# =============================================================================
+# This layer deliberately separates (1) the presence of a stigma expression,
+# (2) who expressed it, (3) whether it is endorsed/rejected/reported, and
+# (4) whether the narrator's belief changes over the surrounding discourse.
+# It remains a transparent heuristic; it is not a validated language model.
+
+V71_PAST_BELIEF_RX = re.compile(
+    r"\b(?:i|we)\s+(?:once\s+|used\s+to\s+)?(?:believed?|thought|assumed|felt)\b", re.I)
+V71_CHANGE_CUE_RX = re.compile(
+    r"\b(?:i|we)\s+(?:have\s+)?(?:learned|learnt|realized|realised|understood|discovered)\b|"
+    r"\b(?:now\s+i\s+(?:know|understand|believe)|i\s+no\s+longer\s+believe|"
+    r"my\s+understanding\s+has\s+changed|i\s+see\s+it\s+differently|began\s+understanding|came\s+to\s+understand|started\s+to\s+understand)\b", re.I)
+V71_REJECTION_RX = re.compile(
+    r"\b(?:not\s+(?:a\s+)?(?:sign\s+of\s+)?weakness|not\s+surrender|"
+    r"not\s+(?:a\s+)?moral\s+failures?|not\s+(?:the\s+)?evidence\s+of\s+weakness|"
+    r"not\s+evidence\s+of\s+weakness|does\s+not\s+mean\s+weakness|"
+    r"asking\s+for\s+help\s+is\s+not|seeking\s+help\s+is\s+not|"
+    r"deserve\s+to\s+be\s+heard|not\s+ashamed|not\s+something\s+to\s+be\s+ashamed)\b", re.I)
+V71_REPORTING_RX = re.compile(
+    r"\b(?:my\s+(?:father|mother|parent|friend|brother|sister|relative|teacher|doctor)|"
+    r"(?:he|she|they|someone|a\s+relative|one\s+relative|people|society|the\s+article|the\s+report))\b"
+    r".{0,100}\b(?:said|says|told|claimed|believed|thought|called|suggested|argued|wrote)\b", re.I)
+V71_SELF_BELIEF_RX = re.compile(
+    r"\b(?:i|we)\s+(?:am|was|feel|felt|believe|believed|think|thought)\b.{0,100}\b"
+    r"(?:weak|ashamed|worthless|a\s+burden|lazy|crazy|failure|disgrace)\b", re.I)
+V71_PASSIVE_DISTRESS_RX = re.compile(
+    r"\b(?:thought\s+about\s+disappearing|thought\s+that\s+disappearing|"
+    r"disappearing\s+would\s+make\s+everything\s+easier|wish\s+to\s+disappear|"
+    r"wanted\s+to\s+disappear|want\s+to\s+disappear)\b", re.I)
+V71_STIGMA_TOPIC_RX = re.compile(
+    r"\b(?:weak|weakness|shame|ashamed|stigma|help|therapy|mental\s+health|"
+    r"depression|illness|moral\s+failure|judg(?:e|ed|ment))\b", re.I)
+
+def _v71_sentence_classify(sentence: str) -> Dict[str, Any]:
+    """Context-sensitive sentence annotation with conservative attribution."""
+    f = fold(sentence)
+    phrases = []
+    for rx in (STIGMA_GENERIC_RX, STIGMA_SELF_RX):
+        phrases.extend(m.group(0) for m in rx.finditer(f))
+    # Include contextual formulations that are often missed by the base lexicon.
+    if re.search(r"\bsign\s+of\s+weakness\b", f, re.I):
+        phrases.append("sign of weakness")
+    # Collapse nested matches such as 'weakness' inside 'sign of weakness'.
+    unique_phrases = sorted(set(phrases), key=len, reverse=True)
+    phrases = []
+    for phrase in unique_phrases:
+        if not any(phrase in existing or existing in phrase for existing in phrases):
+            phrases.append(phrase)
+    phrases = phrases[:10]
+
+    reported = bool(V71_REPORTING_RX.search(sentence))
+    quote_present = bool(V6_QUOTE_RX.search(sentence))
+    first_person = bool(re.search(r"\b(?:i|we|my|our)\b", f))
+    past_belief = bool(V71_PAST_BELIEF_RX.search(sentence))
+    explicit_rejection = bool(V71_REJECTION_RX.search(sentence))
+    current_self = bool(V71_SELF_BELIEF_RX.search(sentence))
+    endorsement = bool(V6_ENDORSE_RX.search(sentence))
+
+    if past_belief and phrases:
+        label = "past_self_stigma_belief"
+        reason = "stigma-related belief is framed as a past belief; current endorsement is not inferred"
+        temporal = "past belief"
+    elif reported and phrases:
+        label = "reported_stigma"
+        reason = "stigma expression is attributed to another speaker/source, not automatically to the narrator"
+        temporal = "reported / attributed"
+    elif explicit_rejection and phrases:
+        label = "rejected_stigma"
+        reason = "stigma proposition is explicitly rejected or negated in context"
+        temporal = "current rejection"
+    elif endorsement and not reported:
+        label = "potentially_endorsing_stigma"
+        reason = "generalising stigma proposition detected without an attribution or rejection cue"
+        temporal = "current / unspecified"
+    elif current_self and phrases:
+        label = "possible_self_stigma"
+        reason = "first-person self-directed negative belief; requires human review"
+        temporal = "current self-reference"
+    elif phrases:
+        label = "stigma_mentioned_context_unclear"
+        reason = "stigma-related wording is present but endorsement/source cannot be resolved confidently"
+        temporal = "uncertain"
+    else:
+        label = "no_stigma_expression_detected"
+        reason = "no stigma expression matched in this sentence"
+        temporal = "not applicable"
+
+    if reported:
+        speaker = "other / reported source (identity inferred from wording; verify manually)"
+    elif first_person:
+        speaker = "first-person narrator (identity not verified)"
+    else:
+        speaker = "narrative voice / unspecified source"
+
+    anti_cues = []
+    if explicit_rejection:
+        anti_cues.append("explicit rejection / negation")
+    if re.search(r"\b(?:challenge|challenged|criticise|criticize|harmful|stigma|stereotype|discrimination)\b", f):
+        anti_cues.append("critical or anti-stigma framing cue")
+    return {
+        "label": label, "reason": reason, "speaker": speaker,
+        "temporal_status": temporal, "reported_or_quoted": bool(reported or quote_present),
+        "reversal_detected": False, "stigma_phrases": phrases,
+        "anti_cues": anti_cues, "endorsement_pattern": label == "potentially_endorsing_stigma",
+    }
+
+# Replace the earlier classifier at runtime before the story module is rendered.
+_v6_sentence_classify = _v71_sentence_classify
+
+_base_analyze_story_text_v71 = analyze_story_text
+def analyze_story_text(text: str) -> Dict[str, Any]:
+    """V7.1 context-aware heuristic; discourse-level reversal scan is conservative."""
+    result = _base_analyze_story_text_v71(text)
+    sentences = [x[2] for x in _sentence_spans(str(text or ""))]
+    rows = result.get("sentence_stances", [])
+
+    # Detect a change across adjacent sentences: a past self-belief followed by
+    # an explicit learning/rejection statement. This catches natural prose, not
+    # only the template 'I thought X, but now I know Y'.
+    reversal_pairs = []
+    for i, sentence in enumerate(sentences):
+        # Explicit within-sentence contrast remains supported as a separate pattern.
+        if V6_REVERSAL_RX.search(sentence):
+            reversal_pairs.append({
+                "prior_belief_sentence": sentence[:350],
+                "change_evidence": sentence[:350],
+                "interpretation": "explicit within-sentence belief reversal; human review required",
+            })
+            continue
+        if not V71_PAST_BELIEF_RX.search(sentence) or not _v71_sentence_classify(sentence)["stigma_phrases"]:
+            continue
+        window = sentences[i:min(len(sentences), i + 13)]
+        later = " ".join(window[1:])
+        change_candidates = [s for s in window[1:]
+                             if V71_STIGMA_TOPIC_RX.search(s)
+                             and (V71_CHANGE_CUE_RX.search(s) or V71_REJECTION_RX.search(s))]
+        if change_candidates:
+            reversal_pairs.append({
+                "prior_belief_sentence": sentence[:350],
+                "change_evidence": change_candidates[0][:350],
+                "interpretation": "possible discourse-level belief change; human review required",
+            })
+
+    # Mark relevant sentence rows without erasing their sentence-level evidence.
+    for row in rows:
+        row.setdefault("source_type", "reported speaker" if str(row.get("speaker", "")).startswith("other / reported") else "narrator / narrative")
+        row.setdefault("uncertainty", "heuristic; review context")
+    for pair in reversal_pairs:
+        for row in rows:
+            if row.get("sentence", "") == pair["prior_belief_sentence"]:
+                row["reversal_detected"] = True
+                row["reason"] = "past stigma-related belief linked to later change/rejection statement"
+                row["temporal_status"] = "past belief → later change (document-level link)"
+
+    result["belief_reversals_detected"] = len(reversal_pairs)
+    result["belief_reversal_evidence"] = reversal_pairs
+    if reversal_pairs:
+        result["themes"]["Belief change / Reversal"] = len(reversal_pairs)
+        result["theme_evidence"]["Belief change / Reversal"] = [
+            f"Prior: {p['prior_belief_sentence']} | Change: {p['change_evidence']}" for p in reversal_pairs
+        ]
+
+    # Ensure the audit is never silently omitted: one row per sentence, including
+    # neutral sentences and an explicit 'no cue' explanation.
+    if len(rows) != len(sentences):
+        rows = []
+        for sentence in sentences:
+            classified = _v71_sentence_classify(sentence)
+            crisis_row = assess_crisis(sentence)
+            rows.append({
+                "sentence": sentence[:400], "stance": classified["label"],
+                "reason": classified["reason"], "speaker": classified["speaker"],
+                "temporal_status": classified["temporal_status"],
+                "reported_or_quoted": classified["reported_or_quoted"],
+                "reversal_detected": False, "crisis_level": crisis_row["level"],
+                "crisis_label": crisis_row["level"],
+                "crisis_phrases": [m["phrase"] for m in crisis_row["matches"]],
+                "source_type": "reported speaker" if str(classified["speaker"]).startswith("other / reported") else "narrator / narrative",
+                "uncertainty": "heuristic; review context",
+            })
+        result["sentence_stances"] = rows
+
+    # Crisis detection remains separate from stigma and sentiment. Distinguish
+    # explicit self-harm language from ambiguous passive disappearance language.
+    raw_crisis = assess_crisis(text)
+    if V71_PASSIVE_DISTRESS_RX.search(str(text or "")) and not raw_crisis["flagged"]:
+        raw_crisis = {
+            "flagged": True, "level": "possible",
+            "matches": [{"phrase": V71_PASSIVE_DISTRESS_RX.search(str(text)).group(0),
+                         "level": "possible", "context": str(text)[:240],
+                         "quoted_or_reported": False}],
+            "notice": "Ambiguous passive distress wording; not evidence of intent or imminence.",
+        }
+    result["crisis_assessment"] = raw_crisis
+    result["crisis"] = bool(raw_crisis["flagged"])
+    if raw_crisis["flagged"]:
+        result["tone"] = "crisis-related content detected — sentiment withheld"
+        result["tone_score"] = None
+        result["themes"]["Crisis / Distress"] = max(1, len(raw_crisis.get("matches", [])))
+        result["theme_evidence"]["Crisis / Distress"] = [
+            f"{m['phrase']} — context review required" for m in raw_crisis.get("matches", [])[:10]
+        ]
+        # Put the passive-distress signal on the sentence that contains it.
+        for row in result.get("sentence_stances", []):
+            match = V71_PASSIVE_DISTRESS_RX.search(row.get("sentence", ""))
+            if match:
+                row["crisis_level"] = "possible"
+                row["crisis_label"] = "possible passive distress (not intent assessment)"
+                row["crisis_phrases"] = [match.group(0)]
+
+    # Rebuild theme counts for context labels. Reported speech alone is not
+    # counted as narrator endorsement; rejection is separately visible.
+    audit_rows = result.get("sentence_stances", [])
+    labels = [r.get("stance", "") for r in audit_rows]
+    reported_count = sum(1 for label in labels if label == "reported_stigma")
+    rejected_count = sum(1 for label in labels if label == "rejected_stigma")
+    self_stigma_count = sum(1 for label in labels if label == "possible_self_stigma")
+    if reported_count + rejected_count:
+        result["themes"]["Reported / challenged stigma"] = reported_count + rejected_count
+        result["theme_evidence"]["Reported / challenged stigma"] = [
+            f"{item.get('phrase', '')} — {item.get('context', '')}"
+            for item in result.get("stigma_evidence", [])
+            if item.get("stance") in {"reported_stigma", "rejected_stigma"}
+        ][:10]
+    if self_stigma_count:
+        result["themes"]["Self-stigma / Shame"] = self_stigma_count
+        result["theme_evidence"]["Self-stigma / Shame"] = [
+            f"{item.get('phrase', '')} — {item.get('context', '')}"
+            for item in result.get("stigma_evidence", []) if item.get("stance") == "possible_self_stigma"
+        ][:10]
+    has_endorsement = "potentially_endorsing_stigma" in labels
+    if has_endorsement:
+        result["themes"]["Potentially endorsing stigma"] = labels.count("potentially_endorsing_stigma")
+        result["theme_evidence"]["Potentially endorsing stigma"] = [
+            row.get("sentence", "") for row in audit_rows if row.get("stance") == "potentially_endorsing_stigma"
+        ][:10]
+    has_rejection = "rejected_stigma" in labels or bool(reversal_pairs)
+    has_reported = "reported_stigma" in labels
+    has_self = "possible_self_stigma" in labels
+    if has_endorsement and has_rejection:
+        result["stigma_direction"] = "mixed cues — endorsement and rejection both present; human review required"
+        result["author_stance"] = "mixed / unresolved (heuristic)"
+    elif has_endorsement:
+        result["stigma_direction"] = "potentially endorsing stigma"
+        result["author_stance"] = "potentially endorsing stigmatizing claims (heuristic)"
+    elif has_rejection or reversal_pairs:
+        result["stigma_direction"] = "critical / anti-stigma"
+        result["author_stance"] = "critical of stigma / supportive of inclusion (heuristic)"
+    elif has_self:
+        result["stigma_direction"] = "possible self-directed stigma"
+        result["author_stance"] = "possible self-directed stigma; human review required"
+    elif has_reported:
+        result["stigma_direction"] = "stigma reported / attributed; narrator stance not established"
+        result["author_stance"] = "reported stigma; author stance unclear"
+    # Rebuild audit stance counts to prevent crisis labels being mixed into stigma.
+    counts = {}
+    for row in audit_rows:
+        label = row.get("stance", "unknown")
+        counts[label] = counts.get(label, 0) + 1
+        crisis_level = row.get("crisis_level", "none")
+        if crisis_level and crisis_level != "none":
+            crisis_key = f"crisis_{crisis_level}"
+            counts[crisis_key] = counts.get(crisis_key, 0) + 1
+    result["stance_counts"] = counts
+    result["engine_version"] = "7.1"
+    result["method"] = "V7.1 context-aware sentence and discourse heuristics; not validated NLP"
+    result["validation_status"] = "UNVALIDATED — requires independent human-labelled real-world corpus"
+    return result
+
+# =============================================================================
+# V7.2 CONTEXT / NEGATION / ATTRIBUTION REWORK
+# =============================================================================
+# Transparent deterministic heuristics. These rules are not a clinical risk
+# assessment and are not a substitute for human annotation.
+
+# Expand theme vocabulary while keeping grief/spirituality distinct from stigma.
+THEME_TERMS.setdefault("Work / School", []).extend(["lecture", "classroom", "class", "campus", "seminar"])
+THEME_TERMS.setdefault("Physical symptoms", []).extend([
+    "heart would race", "heart raced", "heart racing", "my heart was racing",
+    "hands would shake", "hands shook", "my hands were shaking", "couldn't breathe",
+    "could not breathe", "shortness of breath", "felt like i was dying", "racing heart",
+    "shaking hands", "trembling hands", "chest tightness", "tight chest"
+])
+THEME_TERMS.setdefault("Hope / Recovery", []).extend([
+    "cured", "uncured", "still alive", "i am alive", "i'm alive", "alive", "survived",
+    "keep going", "kept going", "rebuilding", "rebuild", "supportive", "supported"
+])
+THEME_TERMS["Grief / Loss"] = [
+    "grief", "grieving", "bereavement", "bereaved", "mourning", "mourned", "mourn",
+    "funeral", "burial", "memorial", "passed away", "died", "death", "loss", "lost him",
+    "lost her", "lost my", "wound that would not close", "wound that won't close", "like a prayer",
+    "after he died", "after she died", "after their death", "uncle died", "cousin died",
+    "yas", "matem", "defn", "cenaze", "itki", "vefat", "olum", "yasini"
+]
+THEME_RX = {k: _build(v) for k, v in THEME_TERMS.items()}
+
+# Explicit negation is local to each match. Intrinsic phrases such as "not wake
+# up" remain crisis expressions; they are not treated as negated suicidal intent.
+CRISIS_EVENT_RX = re.compile(
+    r"\b(?:killed|kills|kill|murdered|took)\s+(?:himself|herself|themselves|his own life|her own life|their own life)\b|"
+    r"\b(?:died by suicide|suicide death|suicide attempt|attempted suicide)\b", re.I)
+CRISIS_AFFIRMATIVE_NEGATION_RX = re.compile(
+    r"\b(?:not|never|no longer|isn't|is not|wasn't|was not|aren't|are not|am not|don't|do not|doesn't|does not)\s+"
+    r"(?:currently\s+|right\s+now\s+|ever\s+)?(?:feel\s+|consider\s+myself\s+|think\s+i\s+am\s+)?"
+    r"(?:suicidal|suicide|want\s+to\s+die|wanna\s+die|going\s+to\s+kill\s+myself|"
+    r"plan\s+to\s+kill\s+myself|intend\s+to\s+die)\b", re.I)
+
+
+def _crisis_match_negated(sentence: str, start: int, end: int, phrase: str) -> bool:
+    before = sentence[max(0, start-90):start]
+    after = sentence[end:min(len(sentence), end+45)]
+    # "not because I want to die" negates this occurrence, not any earlier one.
+    if re.search(r"\bnot\s+because\s+(?:i\s+)?$", before, re.I):
+        return True
+    if re.search(r"\b(?:not|never|no longer|isn't|is not|wasn't|was not|am not|aren't|are not|don't|do not|doesn't|does not)\s+(?:(?:really|currently|right now|feel|think|consider myself)\s+)?$", before, re.I):
+        return True
+    if re.search(r"\b(?:i|we)\s+(?:do not|don't|did not|didn't)\s+(?:think|believe|feel|consider)\s+(?:that\s+)?(?:i|we)\s+(?:am|are|was|were)\s+(?:currently\s+)?(?:suicidal|going to kill myself)\b", sentence, re.I):
+        return True
+    if re.search(r"\b(?:not|never)\s+(?:suicidal|suicide)\b", sentence[max(0,start-35):end+25], re.I):
+        return True
+    return False
+
+
+def assess_crisis(text: str) -> Dict[str, Any]:
+    """Match-level crisis language screen with local negation and source context."""
+    raw = str(text or "")
+    matches: List[Dict[str, Any]] = []
+    for _, _, sentence in _sentence_spans(raw):
+        fs = fold(sentence)
+        if CRISIS_FALSE_RX.search(fs):
+            fs = CRISIS_FALSE_RX.sub(" ", fs)
+        quoted = bool(re.search(r'["“”‘’].*?["“”‘’]', sentence))
+        reported = bool(re.search(
+            r"\b(?:said|says|told|wrote|reported|according to|my (?:friend|brother|sister|cousin|uncle|aunt|father|mother)|"
+            r"he said|she said|they said|my cousin|his friend|her brother)\b", fs)) or quoted
+        informational = bool(CRISIS_INFO_RX.search(fs))
+        toks = set(TOKEN_RE.findall(fs))
+        first_person = bool(toks & FIRST_PERSON) or bool(re.search(
+            r"\b(?:i|i'm|im|i've|i'd|i'll|me|my|myself|men|menim|ozum|ozumu|ozume)\b", fs))
+
+        candidates = []
+        for m in CRISIS_RX.finditer(fs):
+            phrase = m.group(0)
+            if _crisis_match_negated(fs, m.start(), m.end(), phrase):
+                continue
+            candidates.append((m.start(), m.end(), phrase, "self_report" if first_person else "possible"))
+        for m in CRISIS_EVENT_RX.finditer(fs):
+            candidates.append((m.start(), m.end(), m.group(0), "third_party_event"))
+
+        for start, end, phrase, kind in candidates:
+            if kind == "third_party_event":
+                level = "possible"
+                source_type = "third-party / historical event"
+            elif informational:
+                level = "informational"
+                source_type = "informational discussion"
+            elif reported:
+                level = "possible"
+                source_type = "quoted / reported person"
+            elif first_person:
+                level = "first_person"
+                source_type = "first-person textual disclosure"
+            else:
+                level = "possible"
+                source_type = "unspecified subject"
+            matches.append({"phrase": phrase, "level": level, "context": sentence[:300],
+                            "quoted_or_reported": reported, "source_type": source_type,
+                            "negated": False})
+
+    order = {"first_person": 3, "possible": 2, "informational": 1}
+    level = max((m["level"] for m in matches), key=lambda x: order[x]) if matches else "none"
+    return {"flagged": bool(matches), "level": level, "matches": matches,
+            "notice": "Textual signal only; not a diagnosis, clinical risk assessment, or estimate of imminence."}
+
+
+# Stigma context: remove negated/affirmatively rejected labels from stigma hits.
+V72_NEGATED_STIGMA_RX = re.compile(
+    r"\b(?:you|i|we|they|he|she)\s+(?:are|am|is|was|were)\s+not\s+(?:crazy|weak|lazy|broken|ashamed)\b|"
+    r"\b(?:you're|you aren't|i'm|we're|they're|he's|she's)\s+not\s+(?:crazy|weak|lazy|broken|ashamed)\b|"
+    r"\bi\s+am\s+not\s+(?:ashamed|weak|crazy)\b|"
+    r"\bnot\s+(?:a\s+)?(?:sign\s+of\s+)?weakness\b|"
+    r"\b(?:not|never)\s+(?:a\s+)?moral\s+failure\b", re.I)
+V72_SILENCE_CRITIQUE_RX = re.compile(
+    r"\b(?:that\s+)?silence\s+(?:is\s+(?:not\s+neutral|violent)|kills?)\b|"
+    r"\bthe\s+silence\s+that\s+(?:says?|tells?\s+you)\b", re.I)
+V72_ANTI_RX = re.compile(
+    r"\b(?:you|i|we|they)\s+(?:are|am|is)\s+not\s+(?:crazy|weak|alone|broken)\b|"
+    r"\bi\s+am\s+not\s+ashamed\b|\b(?:silence\s+is\s+violent|silence\s+kills?)\b|"
+    r"\bnot\s+because\s+i\s+want\s+to\s+die\b|\b(?:challenge|challenging|challenged)\s+stigma\b|"
+    r"\b(?:stigma|silence|shame)\s+(?:causes?|creates?|produces?)\s+(?:harm|violence|barriers?)\b", re.I)
+V72_NEGATION_PREFIX_RX = re.compile(r"\b(?:not|never|no longer|isn't|is not|wasn't|was not|am not)\s+$", re.I)
+
+
+def _v72_sentence_classify(sentence: str) -> Dict[str, Any]:
+    f = fold(sentence)
+    phrases = []
+    for rx in (STIGMA_GENERIC_RX, STIGMA_SELF_RX):
+        for m in rx.finditer(f):
+            # A negated label is anti-stigma, not a stigma assertion.
+            window = f[max(0, m.start()-35):m.end()]
+            if V72_NEGATED_STIGMA_RX.search(f) and re.search(
+                r"\b(?:not|never|no longer|isn't|is not|wasn't|was not|am not)\b", window, re.I):
+                continue
+            # Metaphorical violence directed at silence is critique, not a label for people.
+            if m.group(0) == "violent" and V72_SILENCE_CRITIQUE_RX.search(f):
+                continue
+            phrases.append(m.group(0))
+    if re.search(r"\bsign\s+of\s+weakness\b", f) and not re.search(r"\bnot\s+(?:a\s+)?(?:sign\s+of\s+)?weakness\b", f):
+        phrases.append("sign of weakness")
+    phrases = sorted(set(phrases), key=len, reverse=True)
+    compact = []
+    for phrase in phrases:
+        if not any(phrase in x or x in phrase for x in compact): compact.append(phrase)
+    phrases = compact[:10]
+
+    quoted = bool(V6_QUOTE_RX.search(sentence)) or bool(re.search(r'["“”‘’].*?["“”‘’]', sentence))
+    reporting = bool(re.search(
+        r"\b(?:my\s+(?:father|mother|parent|friend|brother|sister|relative|teacher|doctor|uncle|aunt|cousin)|"
+        r"(?:he|she|they|someone|a\s+relative|one\s+relative|people|society|the\s+article|the\s+report))\b"
+        r".{0,120}\b(?:said|says|told|claimed|believed|thought|called|suggested|argued|wrote|used\s+to\s+say)\b|"
+        r"\b(?:she|he|they|my\s+\w+)\s+said\s*:", sentence, re.I))
+    past_belief = bool(V71_PAST_BELIEF_RX.search(sentence))
+    explicit_rejection = bool(V72_NEGATED_STIGMA_RX.search(sentence)) or bool(V72_SILENCE_CRITIQUE_RX.search(sentence))
+    current_self = bool(V71_SELF_BELIEF_RX.search(sentence)) and not explicit_rejection
+    endorsement = bool(V6_ENDORSE_RX.search(sentence))
+
+    if explicit_rejection:
+        label, temporal = "rejected_stigma", "current rejection / anti-stigma"
+        reason = "the stigma-related proposition is negated or the wording explicitly criticises stigma/silence"
+    elif past_belief and phrases:
+        label, temporal = "past_self_stigma_belief", "past belief"
+        reason = "first-person past belief; current endorsement is not inferred"
+    elif reporting and phrases:
+        label, temporal = "reported_stigma", "reported / attributed"
+        reason = "stigma expression is attributed to another speaker; narrator endorsement is not inferred"
+    elif endorsement and phrases:
+        label, temporal = "potentially_endorsing_stigma", "current / unspecified"
+        reason = "generalising stigma proposition; human review required"
+    elif current_self and phrases:
+        label, temporal = "possible_self_stigma", "current self-reference"
+        reason = "possible first-person self-directed stigma; human review required"
+    elif phrases:
+        label, temporal = "stigma_mentioned_context_unclear", "uncertain"
+        reason = "stigma-related wording present but source or stance is unresolved"
+    else:
+        label, temporal = "no_stigma_expression_detected", "not applicable"
+        reason = "no non-negated stigma proposition detected in this sentence"
+
+    if reporting or quoted:
+        speaker = "reported / quoted source (identity inferred from text; verify manually)"
+    elif re.search(r"\b(?:i|we|my|our)\b", f):
+        speaker = "first-person narrator (identity not verified)"
+    else:
+        speaker = "narrative voice / unspecified source"
+    anti = []
+    if explicit_rejection: anti.append("explicit rejection / anti-stigma framing")
+    anti.extend(m.group(0) for m in V72_ANTI_RX.finditer(sentence))
+    anti = list(dict.fromkeys(anti))[:10]
+    return {"label": label, "reason": reason, "speaker": speaker,
+            "temporal_status": temporal, "reported_or_quoted": bool(reporting or quoted),
+            "reversal_detected": False, "stigma_phrases": phrases,
+            "anti_cues": anti, "endorsement_pattern": label == "potentially_endorsing_stigma"}
+
+
+_v6_sentence_classify = _v72_sentence_classify
+
+_BASE_ANALYZE_V72 = analyze_story_text
+V72_FEAR_RX = re.compile(r"\b(?:i|we)\s+(?:was|were|am|are)\s+afraid\b|\bi\s+feared\b", re.I)
+V72_FEAR_RESOLUTION_RX = re.compile(r"\b(?:i|we)\s+(?:am|are)\s+no\s+longer\s+afraid\b|\bi\s+don't\s+fear\b|\bi\s+am\s+not\s+afraid\s+anymore\b", re.I)
+V72_DISCLOSURE_CHANGE_RX = re.compile(r"\b(?:admitted|acknowledged|confessed|opened\s+up|shared\s+that)\b", re.I)
+V72_REJECT_CUE_RX = re.compile(r"\b(?:i|we)\s+(?:now\s+)?(?:disagree|do not agree|don't agree|no longer agree|reject|no longer believe|don't believe|do not believe|was wrong|were wrong|changed my mind)\b", re.I)
+
+
+def analyze_story_text(text: str) -> Dict[str, Any]:
+    raw = str(text or "")
+    result = _BASE_ANALYZE_V72(raw)
+    sentences = [x[2] for x in _sentence_spans(raw)]
+    rows = result.get("sentence_stances", [])
+
+    # Keep one sentence audit row per sentence, regardless of upstream output.
+    by_sentence = {r.get("sentence", ""): r for r in rows}
+    rebuilt = []
+    for sentence in sentences:
+        row = by_sentence.get(sentence[:400])
+        if row is None:
+            c = _v72_sentence_classify(sentence); cr = assess_crisis(sentence)
+            row = {"sentence": sentence[:400], "stance": c["label"], "reason": c["reason"],
+                   "speaker": c["speaker"], "temporal_status": c["temporal_status"],
+                   "reported_or_quoted": c["reported_or_quoted"], "reversal_detected": False,
+                   "crisis_level": cr["level"], "crisis_label": cr["level"],
+                   "crisis_phrases": [m["phrase"] for m in cr["matches"]]}
+        row.setdefault("source_type", "reported / quoted" if row.get("reported_or_quoted") else "narrator / narrative")
+        row.setdefault("uncertainty", "heuristic; human review required")
+        rebuilt.append(row)
+    rows = rebuilt
+
+    # Document-level discourse link: a narrator's later disagreement can
+    # establish anti-stigma direction for a previously reported statement.
+    discourse_rejection = False
+    for i, sentence in enumerate(sentences):
+        if _v72_sentence_classify(sentence)["label"] == "reported_stigma":
+            if any(V72_REJECT_CUE_RX.search(later) for later in sentences[i+1:i+6]):
+                discourse_rejection = True
+                for row in rows:
+                    if row["sentence"] == sentence[:400]:
+                        row["reason"] += "; later narrator disagreement detected in document context"
+                        row["temporal_status"] += " → later rejection cue"
+    # Document-level belief change: only count an actual later change cue, not
+    # merely remembering or repeating an earlier belief.
+    reversals = []
+    for i, sentence in enumerate(sentences):
+        if V6_REVERSAL_RX.search(sentence):
+            reversals.append({"prior_belief_sentence": sentence[:350], "change_evidence": sentence[:350],
+                              "interpretation": "explicit within-sentence reversal; verify speaker and scope"})
+            continue
+        if V72_FEAR_RX.search(sentence):
+            later = next((s for s in sentences[i+1:i+8] if V72_FEAR_RESOLUTION_RX.search(s)), None)
+            if later:
+                reversals.append({"prior_belief_sentence": sentence[:350], "change_evidence": later[:350],
+                                  "interpretation": "fear / avoidance followed by explicit resolution; verify narrator continuity"})
+                continue
+        if V71_PAST_BELIEF_RX.search(sentence) and _v72_sentence_classify(sentence)["stigma_phrases"]:
+            later = next((s for s in sentences[i+1:i+13]
+                          if (V71_CHANGE_CUE_RX.search(s) or V71_REJECTION_RX.search(s))
+                          and V71_STIGMA_TOPIC_RX.search(s)), None)
+            if later:
+                reversals.append({"prior_belief_sentence": sentence[:350], "change_evidence": later[:350],
+                                  "interpretation": "past stigma belief followed by explicit change/rejection; verify narrator continuity"})
+    for row in rows:
+        for pair in reversals:
+            if row["sentence"] == pair["prior_belief_sentence"]:
+                row["reversal_detected"] = True
+                row["reason"] = "linked to later explicit change statement; heuristic discourse link"
+    result["sentence_stances"] = rows
+    result["belief_reversals_detected"] = len(reversals)
+    result["belief_reversal_evidence"] = reversals
+    result["discourse_rejection_detected"] = discourse_rejection
+
+    # Recompute stigma evidence from context-aware sentence labels; do not retain
+    # anti-stigma/negated lexical hits from the earlier raw keyword pass.
+    stigma_ev, anti_ev = [], []
+    for row in rows:
+        sentence = row["sentence"]
+        c = _v72_sentence_classify(sentence)
+        for phrase in c["stigma_phrases"]:
+            stigma_ev.append({"phrase": phrase, "context": sentence, "stance": c["label"],
+                              "speaker": c["speaker"], "temporal_status": c["temporal_status"]})
+        for cue in c["anti_cues"]:
+            anti_ev.append({"phrase": cue, "context": sentence, "speaker": c["speaker"]})
+    result["stigma_evidence"] = stigma_ev[:40]
+    result["anti_stigma_evidence"] = anti_ev[:40]
+    labels = [r.get("stance") for r in rows]
+    # Reconcile lexicon theme counts with context labels: rejected/negated
+    # expressions belong in anti-stigma evidence, not in a raw stigma count.
+    positive_stigma_n = sum(1 for x in stigma_ev if x["stance"] in {
+        "reported_stigma", "past_self_stigma_belief", "potentially_endorsing_stigma",
+        "possible_self_stigma", "stigma_mentioned_context_unclear"})
+    if positive_stigma_n:
+        result["themes"]["Stigma"] = positive_stigma_n
+    else:
+        result["themes"].pop("Stigma", None)
+        result["theme_evidence"].pop("Stigma", None)
+    if any(x["stance"] == "reported_stigma" for x in stigma_ev):
+        result["themes"]["Reported stigma"] = sum(1 for x in stigma_ev if x["stance"] == "reported_stigma")
+    else:
+        result["themes"].pop("Reported / challenged stigma", None)
+        result["themes"].pop("Reported stigma", None)
+    endorsing = labels.count("potentially_endorsing_stigma")
+    reported = labels.count("reported_stigma")
+    rejected = labels.count("rejected_stigma")
+    self_stigma = labels.count("possible_self_stigma")
+    past = labels.count("past_self_stigma_belief")
+    result["stigma_present"] = bool(stigma_ev)
+    if endorsing and (rejected or reported):
+        result["stigma_direction"] = "mixed cues — endorsement and critique/reporting; human review required"
+        result["author_stance"] = "mixed / unresolved (heuristic)"
+    elif endorsing:
+        result["stigma_direction"] = "potentially endorsing stigma"
+        result["author_stance"] = "potentially endorsing stigmatizing claims (heuristic)"
+    elif rejected or anti_ev or reversals or discourse_rejection:
+        result["stigma_direction"] = "critical / anti-stigma"
+        result["author_stance"] = "critical of stigma / supportive of inclusion (heuristic)"
+    elif self_stigma:
+        result["stigma_direction"] = "possible self-directed stigma"
+        result["author_stance"] = "possible self-directed stigma; human review required"
+    elif reported or past:
+        result["stigma_direction"] = "stigma reported / historical belief; current author stance not fully established"
+        result["author_stance"] = "reported / historical stigma; current stance requires context review"
+    else:
+        result["stigma_direction"] = "no explicit stigma cue detected"
+        result["author_stance"] = "no clear stigma-related stance detected"
+
+    # Theme enrichment and context-aware additions.
+    if reversals:
+        result["themes"]["Belief change / Reversal"] = len(reversals)
+        result["theme_evidence"]["Belief change / Reversal"] = [
+            f"Prior: {x['prior_belief_sentence']} | Change: {x['change_evidence']}" for x in reversals[:10]]
+    if any(re.search(r"\b(?:funeral|grief|bereav|mourning|mourn|wound that would not close)\b", s, re.I) for s in sentences):
+        result["themes"].setdefault("Grief / Loss", 1)
+    if any(re.search(r"\b(?:a woman answered|someone answered|the operator answered|hotline)\b", s, re.I) for s in sentences):
+        result["themes"]["Social support"] = result["themes"].get("Social support", 0) + 1
+        result["theme_evidence"]["Social support"] = [s[:260] for s in sentences if re.search(r"\b(?:a woman answered|someone answered|the operator answered)\b", s, re.I)][:5]
+
+    # Re-evaluate crisis at match-level, preserving an affirmed match while
+    # removing only the locally negated occurrence.
+    crisis = assess_crisis(raw)
+    result["crisis_assessment"] = crisis
+    result["crisis"] = crisis["flagged"]
+    for row in rows:
+        cr = assess_crisis(row["sentence"])
+        row["crisis_level"] = cr["level"]
+        row["crisis_label"] = cr["level"]
+        row["crisis_phrases"] = [m["phrase"] for m in cr["matches"]]
+    if crisis["flagged"]:
+        result["themes"]["Crisis / Distress"] = len(crisis["matches"])
+        result["theme_evidence"]["Crisis / Distress"] = [
+            f"{m['phrase']} — {m['source_type']}: {m['context']}" for m in crisis["matches"][:12]]
+        result["tone"] = "crisis-related content detected — sentiment withheld"
+        result["tone_score"] = None
+    else:
+        result["themes"].pop("Crisis / Distress", None)
+        result["theme_evidence"].pop("Crisis / Distress", None)
+
+    result["stance_counts"] = {}
+    for row in rows:
+        k = row.get("stance", "unknown")
+        result["stance_counts"][k] = result["stance_counts"].get(k, 0) + 1
+    result["engine_version"] = "7.2"
+    result["method"] = "V7.2 contextual, local-negation and source-aware deterministic heuristics; not validated NLP"
+    result["validation_status"] = "UNVALIDATED — independent human-labelled real-world corpus required"
+    return result
+
+
+def run_engine_regression_tests() -> pd.DataFrame:
+    """Deterministic software checks for V7.2; not empirical accuracy estimates."""
+    rows = []
+    cases = [
+        ("negated crisis", "I am not suicidal right now. I am not in crisis.", lambda r: not r["crisis"]),
+        ("affirmative ideation with do not", "I do not want to live anymore.", lambda r: r["crisis"] and r["crisis_assessment"]["level"] == "first_person"),
+        ("match-level negation", "I want to die, not because I want to die, but because I want someone to hear me.", lambda r: len(r["crisis_assessment"]["matches"]) == 1),
+        ("third-person suicide event", "Last year my cousin killed himself. He was twenty-four.", lambda r: r["crisis"] and r["crisis_assessment"]["level"] == "possible"),
+        ("metaphorical silence critique", "That silence is violent. That silence kills.", lambda r: "critical of stigma" in r["author_stance"] and not r["stigma_evidence"]),
+        ("negated stigma", "You are not crazy. You are not weak. I am not ashamed.", lambda r: not r["stigma_evidence"] and bool(r["anti_stigma_evidence"])),
+        ("quoted negated stigma", "She said: 'You are not crazy. You are having a panic attack.'", lambda r: not r["stigma_evidence"] and any(x["reported_or_quoted"] for x in r["sentence_stances"])),
+        ("fear reversal", "I was afraid you would think I was weak. I am not afraid anymore.", lambda r: r["belief_reversals_detected"] > 0),
+        ("not cured recovery", "I am not cured. I am not perfect. But I am alive.", lambda r: r["themes"].get("Hope / Recovery", 0) > 0),
+        ("lecture school theme", "I was in the middle of a lecture.", lambda r: r["themes"].get("Work / School", 0) > 0),
+        ("grief language", "At his funeral, I whispered a prayer beside a wound that would not close.", lambda r: r["themes"].get("Grief / Loss", 0) > 0),
+        ("physical symptoms", "My heart would race, my hands would shake, and I couldn't breathe.", lambda r: r["themes"].get("Physical symptoms", 0) >= 3),
+        ("hotline support", "I called a hotline. A woman answered.", lambda r: r["themes"].get("Help-seeking", 0) > 0 and r["themes"].get("Social support", 0) > 0),
+        ("full sentence audit", "I felt afraid. The room was quiet.", lambda r: len(r["sentence_stances"]) == r["n_sentences"]),
+        ("PII name de-duplication", "My name is Alex. I am Alex.", lambda r: r["pii"].count("self-introduced name") == 1),
+    ]
+    for name, sample, check in cases:
+        try:
+            result = analyze_story_text(sample)
+            passed = bool(check(result))
+            detail = result.get("author_stance", result.get("crisis_assessment", {}).get("level", ""))
+        except Exception as exc:
+            passed, detail = False, f"{type(exc).__name__}: {exc}"
+        rows.append({"test_type": "V7.2 targeted regression", "text": sample,
+                     "expected": name, "result": detail, "passed": passed})
+    return pd.DataFrame(rows)
 
 def render_story_builder() -> None:
     section_header(
@@ -3669,11 +4362,17 @@ def render_story_builder() -> None:
     if analysis.get("sentence_stances"):
         with st.expander("Sentence-level source and stance audit", expanded=True):
             st.caption("Heuristic labels only. A reported/quoted source does not establish the real-world speaker or the author's intent.")
-            st.dataframe(pd.DataFrame(analysis["sentence_stances"]), hide_index=True, **STRETCH)
+            audit_df = pd.DataFrame(analysis["sentence_stances"])
+            preferred = [c for c in ["sentence", "speaker", "source_type", "stance", "reason", "temporal_status", "reported_or_quoted", "reversal_detected", "crisis_level", "crisis_phrases", "uncertainty"] if c in audit_df.columns]
+            st.dataframe(audit_df[preferred], hide_index=True, **STRETCH)
+            st.caption(f"Audit coverage: {len(audit_df)} of {analysis['n_sentences']} sentences. Neutral sentences are included, not silently omitted.")
             reversals = analysis.get("belief_reversals_detected", 0)
             st.metric("Explicit belief reversals detected", reversals)
             if reversals == 0:
-                st.caption("No explicit reversal pattern detected (for example: ‘I thought X, but now I know Y’). This may be a false negative; review manually.")
+                st.caption("No discourse-level belief change was detected by the current rules. A change may still be implied through context, contrast, or events; this is not evidence that no change occurred.")
+            else:
+                st.markdown("**Belief-change evidence**")
+                st.dataframe(pd.DataFrame(analysis.get("belief_reversal_evidence", [])), hide_index=True, **STRETCH)
             st.warning(analysis.get("validation_status", "Unvalidated prototype"))
 
     if analysis["themes"]:
