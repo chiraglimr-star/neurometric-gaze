@@ -63,7 +63,7 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "3.2"
+APP_VERSION = "4.0"
 AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
@@ -143,6 +143,9 @@ SECTIONS = [
     "10 · Media Observatory", "11 · Validation Protocol",
     "12 · Global Framework", "13 · Ethics & Methodology",
 ]
+
+# v4.0 modules
+SECTIONS += ["14 · NLP Benchmark", "15 · Survey Design"]
 
 INSTRUMENTS = [
     {"code": "MHLS", "name": "Mental Health Literacy Scale", "items": 35, "factors": 1,
@@ -1021,6 +1024,12 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
 
 
 # =============================================================================
+# =============================================================================
+# v4.0 SCIENTIFIC ENGINE — overrides the legacy v3.2 text-analysis functions
+# =============================================================================
+from nm_core import analyze_story_text, detect_pii, detect_crisis
+
+
 # 8. SESSION STATE + CALLBACKS + TTL
 # =============================================================================
 
@@ -1042,16 +1051,18 @@ def init_session_state() -> None:
 init_session_state()
 
 
-# TTL cleanup
+# TTL cleanup — clear all sensitive story and coding state consistently.
 if time.time() - st.session_state.get("_last_activity", time.time()) > SESSION_TTL_SECONDS:
-    for k in ["user_stories", "last_story_analysis", "last_story_text",
-              "coding_answers", "validation_assignments", "quiz_results"]:
-        if k == "user_stories":
-            st.session_state[k] = []
-        elif k == "last_story_text":
-            st.session_state[k] = ""
-        else:
-            st.session_state[k] = {}
+    st.session_state.update({
+        "user_stories": [],
+        "last_story_analysis": None,
+        "last_story_text": "",
+        "story_textarea": "",
+        "coding_answers": {},
+        "validation_assignments": {},
+    })
+    st.session_state.pop("quiz_results", None)
+    st.session_state["quiz_completed"] = False
     st.session_state["flash"] = "Session cleared after 30 minutes of inactivity."
 st.session_state["_last_activity"] = time.time()
 
@@ -1284,7 +1295,7 @@ def render_story_builder() -> None:
     st.markdown("#### 🔬 XAI evidence trace")
     method_note(
         "Each theme is triggered by exact keyword matches. Every matched keyword and its count "
-        "is shown below. Negation within ~40 characters before a keyword cancels the hit."
+        "is shown below. Negation (4 tokens before / 2 after, same sentence) is applied to stigma terms and to the Hope/Recovery theme."
     )
     if analysis["theme_evidence"]:
         for theme, ev in analysis["theme_evidence"].items():
@@ -2442,4 +2453,7 @@ ROUTES = {
     SECTIONS[11]: render_global_framework,
     SECTIONS[12]: render_ethics,
 }
+import nm_ui
+nm_ui.register(ROUTES, SECTIONS)
+
 ROUTES[section]()
