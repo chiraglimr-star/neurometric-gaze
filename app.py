@@ -119,7 +119,7 @@ st.markdown(
     }
     html, body, [class*="css"] { font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; }
     .stApp { background-color:var(--ink); color:var(--paper); }
-    [data-testid="stAppViewContainer"] { background:linear-gradient(115deg,rgba(8,16,19,.97),rgba(11,21,25,.94) 55%,rgba(19,32,36,.92)); }
+    [data-testid="stAppViewContainer"] { background:transparent !important; }
     .block-container { padding-top:2.1rem; padding-bottom:4rem; max-width:1280px; }
     h1,h2,h3,h4,h5,h6 { font-family:'Instrument Serif',Georgia,serif !important; color:var(--ivory) !important; font-weight:400 !important; letter-spacing:-.25px; }
     h1 { font-size:3rem !important; line-height:1.08; }
@@ -172,16 +172,19 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Subtle full-app photographic background. Keep the asset beside app.py in deployment.
-_HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.jpg")
+# Preserve the user's supplied PNG as the full-app photographic background.
+# Keep neurometric_hero_background.png beside app.py in the GitHub repository.
+_HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.png")
 if _HERO_BG_PATH.exists():
     _hero_b64 = base64.b64encode(_HERO_BG_PATH.read_bytes()).decode("ascii")
     st.markdown(
-        f"<style>.stApp{{background-image:linear-gradient(rgba(8,16,19,.72),rgba(8,16,19,.72)),"
-        f"url(data:image/jpeg;base64,{_hero_b64});background-size:cover;background-position:center;"
+        f"<style>.stApp{{background-image:linear-gradient(115deg,rgba(8,16,19,.48),rgba(8,16,19,.30) 58%,rgba(8,16,19,.20)),"
+        f"url(data:image/png;base64,{_hero_b64});background-size:cover;background-position:center;"
         f"background-attachment:fixed;background-repeat:no-repeat;}}</style>",
         unsafe_allow_html=True,
     )
+else:
+    st.warning("Background image not found: add neurometric_hero_background.png beside app.py.")
 
 
 # =============================================================================
@@ -6030,7 +6033,7 @@ def render_evidence_master_hub() -> None:
         source_html = (f"<a href='{esc(str(source))}' target='_blank' rel='noopener noreferrer'>Open primary / indexed source ↗</a>"
                        if isinstance(source, str) and source.startswith(("https://", "http://"))
                        else "<span style='color:#8A5A35;'>No source link recorded — bibliographic verification still required.</span>")
-        st.markdown(f"<div class='card-teal'><span style='background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:700;'>{esc(status)}</span><p style='margin-top:.65rem;'><strong>{esc(title)}</strong></p><div style='font-size:.83rem;color:#596A7E;'>{esc(str(e.get('design') or 'Design not recorded'))} · N: {esc(str(e.get('n') or 'Not recorded'))}</div><p style='margin-top:.55rem;'><strong>Key result:</strong><br>{esc(result_text)}</p><p><strong>Limitations:</strong> {esc(str(limitation))}</p><p style='font-size:.82rem;'>Verification: {esc(str(e.get('verification_level', 'Dossier status inherited; not independently re-audited in v9.3')))}</p>{source_html}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='card-teal'><span style='background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:700;'>{esc(status)}</span><p style='margin-top:.65rem;'><strong>{esc(title)}</strong></p><div style='font-size:.83rem;color:#B2A287;'>{esc(str(e.get('design') or 'Design not recorded'))} · N: {esc(str(e.get('n') or 'Not recorded'))}</div><p style='margin-top:.55rem;'><strong>Key result:</strong><br>{esc(result_text)}</p><p><strong>Limitations:</strong> {esc(str(limitation))}</p><p style='font-size:.82rem;'>Verification: {esc(str(e.get('verification_level', 'Dossier status inherited; not independently re-audited in v9.3')))}</p>{source_html}</div>", unsafe_allow_html=True)
     st.download_button("Download evidence master JSON", data=json.dumps(EVIDENCE_MASTER, ensure_ascii=False, indent=2), file_name="neurometric_evidence_registry.json", mime="application/json")
     st.caption("Legacy EVIDENCE_LIBRARY entries remain U until migrated and checked against primary sources. Each displayed result is accompanied by status and limitations.")
 
