@@ -23,6 +23,8 @@ Scientific status:
   Prototype only. No independent human-labelled corpus or project participant survey
   has yet been collected. Software regression tests are not empirical accuracy evidence.
   No diagnosis, clinical risk assessment, or causal effect claim is made.
+The evidence dossier contains V/P/U provenance labels; an unverified item is never
+promoted to verified by inclusion in this application.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ import time
 import warnings
 from collections import Counter
 from datetime import datetime
+from pathlib import Path
 from statistics import NormalDist
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -84,7 +87,7 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "7.2"
+APP_VERSION = "8.0"
 AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
@@ -164,7 +167,7 @@ SECTIONS = [
 ]
 
 # v5.0 modules
-SECTIONS += ["14 · NLP Benchmark", "15 · Survey Design", "16 · Validation Studio", "17 · Evidence & Lived Experience"]
+SECTIONS += ["14 · NLP Benchmark", "15 · Survey Design", "16 · Validation Studio", "17 · Evidence & Lived Experience", "18 · Research-grade Validation"]
 
 INSTRUMENTS = [
     {"code": "MHLS", "name": "Mental Health Literacy Scale", "items": 35, "factors": 1,
@@ -182,9 +185,10 @@ INSTRUMENTS = [
     {"code": "ISMI", "name": "Internalized Stigma of Mental Illness Scale", "items": 29, "factors": 5,
      "measures": "Internalized stigma",
      "source": "Boyd Ritsher et al. (2003)", "status": "Peer-reviewed"},
-    {"code": "ATMHPS-AZ", "name": "Attitudes Towards Mental Health Problems Scale (Azerbaijani)", "items": 35, "factors": 7,
-     "measures": "Regional adaptation example — Azerbaijani context",
-     "source": "Shahhuseynbayova et al. (2026)", "status": "OSF PREPRINT — verify before use"},
+    {"code": "ATMHPS", "name": "Attitudes Towards Mental Health Problems Scale", "items": None, "factors": None,
+     "measures": "Shame-focused attitudes (internal, external and reflected shame); not established as an Azerbaijani validated instrument",
+     "source": "Original attribution and Azerbaijani 2026 record require verification",
+     "status": "UNVALIDATED — factor structure varies by language; Azerbaijani preprint not verified"},
 ]
 
 MEDIA_CODEBOOK = [
@@ -214,9 +218,9 @@ EVIDENCE_LIBRARY = [
     {"n": 1, "title": "Interventions to Reduce Mental Health Stigma in Young People",
      "url": "https://doi.org/10.1001/jamanetworkopen.2024.54730",
      "authors": "Crockett, M. A., et al.", "year": 2025,
-     "meta": "Systematic review · 97 RCTs · 43,852 participants",
+     "meta": "Systematic review · 97 included studies · 43,852 people aged 10–24; pooled models used 74 studies",
      "level": "high",
-     "key_finding": "Across 97 RCTs, interventions showed short-term improvements in stigma-related outcomes; social-contact approaches had greater effects on stigma-related behaviours than educational approaches."},
+     "key_finding": "Across 97 included studies (43,852 people aged 10–24); three-level meta-analyses used 74 studies and found short-term improvements in stigma-related outcomes; social-contact approaches had greater effects on stigma-related behaviours than educational approaches."},
     {"n": 2, "title": "Does Storytelling Reduce Stigma? A Meta-Analytic View of Narrative Persuasion on Stigma Reduction",
      "url": "https://doi.org/10.1080/01973533.2022.2039657",
      "authors": "Zhuang, J. & Guidry, A.", "year": 2022,
@@ -244,9 +248,9 @@ EVIDENCE_LIBRARY = [
     {"n": 6, "title": "Selfie Videos to Reduce Stigma and Increase Treatment Seeking Among Youths",
      "url": "https://doi.org/10.1176/appi.ps.20220168",
      "authors": "Amsalem, D., Jankowski, S. E., Pagdon, S., et al.", "year": 2023,
-     "meta": "Two RCTs · N = 1,532",
+     "meta": "Two RCTs · N = 895 young adults and 637 adolescents",
      "level": "high",
-     "key_finding": "Cohen's d = 0.31–0.76 (Study 1) and 0.13–0.47 (Study 2)."},
+     "key_finding": "Within-group baseline-to-follow-up change: d = 0.31–0.76 (Study 1) and 0.13–0.47 (Study 2); not between-group effects."},
     {"n": 7, "title": "Perceived Barriers and Facilitators to Mental Health Help-Seeking",
      "url": "https://doi.org/10.1186/1471-244X-10-113",
      "authors": "Gulliver, A., Griffiths, K. M., Christensen, H.", "year": 2010,
@@ -806,7 +810,7 @@ def crisis_notice() -> None:
     danger_box(
         "<strong>If you are in immediate danger or thinking about ending your life, "
         "please contact your local emergency number now.</strong><br>"
-        "<br><strong>Azərbaycan:</strong> 112 (təcili yardım), 103 (təcili tibbi yardım)<br>"
+        "<br><strong>Azərbaycan:</strong> 112 (national emergency number; verify local service scope before relying on it)<br>"
         "<strong>Türkiye:</strong> 112<br>"
         "<strong>International:</strong> "
         '<a href="https://findahelpline.com" target="_blank" style="color:#B85450;">findahelpline.com</a>'
@@ -1040,7 +1044,7 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
 # v4.0 SCIENTIFIC ENGINE — overrides the legacy v3.2 text-analysis functions
 # =============================================================================
 # =============================================================================
-# v4.0 — FULL SINGLE-FILE BUILD (all former nm_core.py, nm_benchmark.py, nm_ui.py)
+# v8.0 — CONSOLIDATED SINGLE-FILE RESEARCH PROTOTYPE
 # Everything below is intentionally embedded in this app.py; no local module imports.
 # =============================================================================
 from bisect import bisect_left
@@ -1994,14 +1998,15 @@ def binary_report(y_true: Sequence[int], y_pred: Sequence[int]) -> Dict[str, Any
             "errors": [i for i in range(n) if yt[i] != yp[i]]}
 
 
-# ---- In-file benchmark datasets (formerly nm_benchmark.py) ----
+# ---- In-app rule-development examples and illustrative checks ----
 """
-nm_benchmark.py — labelled evaluation sets for the text engine.
-
-DEV  : written alongside the rules and used for development -> optimistic (the engine scores ~100% by construction).
-TEST : written after the rules were frozen and run ONCE (first-run results are in README_v4.md).
-       Both sets were authored by the same person (an AI assistant) => NOT independent human annotation.
-For publishable accuracy you need >= 2 independent human annotators, a sampled real corpus and Cohen's kappa.
+These examples are software fixtures, not an independently annotated benchmark.
+Development examples were written alongside the rules and are therefore optimistic.
+Any held-out examples must be frozen before evaluation and must not be repeatedly tuned against.
+No accuracy estimate from these fixtures is a publishable performance claim.
+For empirical validation: sample real-world material with a documented frame, obtain
+independent human annotations, adjudicate disagreements, and evaluate on source-level
+held-out data. The benchmark governance panel explains the protocol.
 """
 STANCE_DEV = [
 ("I couldn't sleep for weeks before the exam.","none"),
@@ -2178,6 +2183,7 @@ import json
 import urllib.parse
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 from difflib import SequenceMatcher
 from typing import Any, Dict, List
 
@@ -2559,7 +2565,7 @@ def render_benchmark() -> None:
 EVIDENCE_V4: List[Dict[str, Any]] = [
     {"id": "E1", "ref": "Crockett MA, Núñez D, Martínez P, et al. (2025). Interventions to reduce mental health stigma in young people: "
                         "a systematic review and meta-analysis. JAMA Netw Open 8(1):e2454730.",
-     "doi": "10.1001/jamanetworkopen.2024.54730", "design": "Systematic review + 3-level meta-analysis; 97 RCTs, 43,852 young people (10–24 y)",
+     "doi": "10.1001/jamanetworkopen.2024.54730", "design": "Systematic review + 3-level meta-analysis; 97 included studies, 43,852 young people (10–24 y); pooled models used 74 studies",
      "status": "VERIFIED (retrieved 2026-12-05)",
      "findings": "Short-term SMDs: knowledge 0.66 [0.43–0.89]; attitudes 0.38 [0.20–0.56]; behaviours 0.29 [0.13–0.45]; general stigma 0.20 [0.06–0.34]; "
                  "help-seeking attitudes 0.18 [0.09–0.28]; help-seeking intentions 0.14 [0.07–0.21]. Social contact beat education for stigma-related behaviours. "
@@ -3864,9 +3870,10 @@ def _crisis_match_negated(sentence: str, start: int, end: int, phrase: str) -> b
 
 
 def assess_crisis(text: str) -> Dict[str, Any]:
-    """Match-level crisis language screen with local negation and source context."""
+    """Context-aware text-framing screen. Negated matches go to review, not to 'safe'."""
     raw = str(text or "")
     matches: List[Dict[str, Any]] = []
+    negated_reviews: List[Dict[str, Any]] = []
     for _, _, sentence in _sentence_spans(raw):
         fs = fold(sentence)
         if CRISIS_FALSE_RX.search(fs):
@@ -3879,41 +3886,45 @@ def assess_crisis(text: str) -> Dict[str, Any]:
         toks = set(TOKEN_RE.findall(fs))
         first_person = bool(toks & FIRST_PERSON) or bool(re.search(
             r"\b(?:i|i'm|im|i've|i'd|i'll|me|my|myself|men|menim|ozum|ozumu|ozume)\b", fs))
-
         candidates = []
         for m in CRISIS_RX.finditer(fs):
             phrase = m.group(0)
             if _crisis_match_negated(fs, m.start(), m.end(), phrase):
+                negated_reviews.append({
+                    "phrase": phrase, "context": sentence[:300],
+                    "source_type": "negated crisis-related wording",
+                    "rule_id": "CRISIS_NEGATED_REVIEW_01",
+                    "lexicon_version": CRISIS_RULESET_VERSION,
+                    "tier": "negated_review"
+                })
                 continue
             candidates.append((m.start(), m.end(), phrase, "self_report" if first_person else "possible"))
         for m in CRISIS_EVENT_RX.finditer(fs):
             candidates.append((m.start(), m.end(), m.group(0), "third_party_event"))
-
         for start, end, phrase, kind in candidates:
             if kind == "third_party_event":
-                level = "possible"
-                source_type = "third-party / historical event"
+                level, source_type = "possible", "third-party / historical event"
             elif informational:
-                level = "informational"
-                source_type = "informational discussion"
+                level, source_type = "informational", "informational discussion"
             elif reported:
-                level = "possible"
-                source_type = "quoted / reported person"
+                level, source_type = "possible", "quoted / reported person"
             elif first_person:
-                level = "first_person"
-                source_type = "first-person textual disclosure"
+                level, source_type = "first_person", "first-person textual disclosure"
             else:
-                level = "possible"
-                source_type = "unspecified subject"
+                level, source_type = "possible", "unspecified subject"
             matches.append({"phrase": phrase, "level": level, "context": sentence[:300],
                             "quoted_or_reported": reported, "source_type": source_type,
-                            "negated": False})
-
+                            "negated": False, "rule_id": "CRISIS_CONTEXT_V8_01",
+                            "lexicon_version": CRISIS_RULESET_VERSION})
     order = {"first_person": 3, "possible": 2, "informational": 1}
     level = max((m["level"] for m in matches), key=lambda x: order[x]) if matches else "none"
-    return {"flagged": bool(matches), "level": level, "matches": matches,
-            "notice": "Textual signal only; not a diagnosis, clinical risk assessment, or estimate of imminence."}
-
+    return {
+        "flagged": bool(matches), "level": level, "matches": matches,
+        "review_required": bool(negated_reviews),
+        "review_tier": "negated_review" if negated_reviews else None,
+        "negated_review_matches": negated_reviews,
+        "notice": "Textual signal only; not a diagnosis, clinical risk assessment, or estimate of imminence. No flag does not mean no risk."
+    }
 
 # Stigma context: remove negated/affirmatively rejected labels from stigma hits.
 V72_NEGATED_STIGMA_RX = re.compile(
@@ -4167,7 +4178,7 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     for row in rows:
         k = row.get("stance", "unknown")
         result["stance_counts"][k] = result["stance_counts"].get(k, 0) + 1
-    result["engine_version"] = "7.2"
+    result["engine_version"] = APP_VERSION
     result["method"] = "V7.2 contextual, local-negation and source-aware deterministic heuristics; not validated NLP"
     result["validation_status"] = "UNVALIDATED — independent human-labelled real-world corpus required"
     return result
@@ -4177,7 +4188,7 @@ def run_engine_regression_tests() -> pd.DataFrame:
     """Deterministic software checks for V7.2; not empirical accuracy estimates."""
     rows = []
     cases = [
-        ("negated crisis", "I am not suicidal right now. I am not in crisis.", lambda r: not r["crisis"]),
+        ("negated crisis routed to review", "I am not suicidal right now. I am not in crisis.", lambda r: (not r["crisis"]) and r["crisis_assessment"].get("review_required", False)),
         ("affirmative ideation with do not", "I do not want to live anymore.", lambda r: r["crisis"] and r["crisis_assessment"]["level"] == "first_person"),
         ("match-level negation", "I want to die, not because I want to die, but because I want someone to hear me.", lambda r: len(r["crisis_assessment"]["matches"]) == 1),
         ("third-person suicide event", "Last year my cousin killed himself. He was twenty-four.", lambda r: r["crisis"] and r["crisis_assessment"]["level"] == "possible"),
@@ -4287,6 +4298,11 @@ def render_story_builder() -> None:
 
     st.divider()
     st.markdown("### 📊 Analysis result")
+    crisis_info = analysis.get("crisis_assessment", {})
+    if crisis_info.get("review_required"):
+        st.warning("Low-priority human review required: negated crisis-related wording was detected. A negated phrase is not interpreted as proof of safety.")
+        with st.expander("Inspect negated wording sent to review"):
+            st.dataframe(pd.DataFrame(crisis_info.get("negated_review_matches", [])), hide_index=True, **STRETCH)
     if analysis.get("crisis"):
         level = analysis.get("crisis_assessment", {}).get("level", "possible")
         if level == "first_person":
@@ -4303,7 +4319,7 @@ def render_story_builder() -> None:
                 st.dataframe(pd.DataFrame(matches[:20]), hide_index=True, **STRETCH)
     info_box(
         "This is a <strong>transparent rule-based heuristic</strong>, not a validated NLP or clinical tool. "
-        "V7 separates crisis, stigma, sentiment and stance, and adds speaker/source cues, quotation handling and belief-reversal patterns; it still cannot reliably resolve "
+        "V8 separates crisis, stigma, sentiment and stance, and adds speaker/source cues, quotation handling and belief-reversal patterns; it still cannot reliably resolve "
         "sarcasm, long-distance attribution, ambiguous pronouns, nested quotations or all Azerbaijani morphology. "
         "No real-world accuracy is established; independent human review is required."
     )
@@ -5344,7 +5360,7 @@ def render_global_framework() -> None:
     c2.markdown(
         '<div class="card-amber"><div class="kicker">LEVEL 2</div><h4>Local Context</h4>'
         '<p>Language, culture, help systems, and local social characteristics. Regional adaptations '
-        'like ATMHPS-AZ exemplify this layer.</p></div>',
+        'regional questionnaires can inform local themes but are not validated scales without local psychometric evidence.</p></div>',
         unsafe_allow_html=True)
 
     st.divider()
@@ -5368,10 +5384,18 @@ def render_global_framework() -> None:
 
     st.divider()
     st.markdown("### Power analysis (interactive)")
-    info_box("Estimate required sample size from the smallest effect size you consider meaningful "
-             "(two-sided α = .05, two independent arms).")
+    power_basis = st.selectbox("Evidence-based planning preset",
+        ["General stigma — lower CI bound 0.06", "Help-seeking intention — lower CI bound 0.07",
+         "Help-seeking attitude — lower CI bound 0.09", "Custom effect size"],
+        key="framework_power_basis")
+    preset_d = {"General stigma — lower CI bound 0.06":0.06,
+                "Help-seeking intention — lower CI bound 0.07":0.07,
+                "Help-seeking attitude — lower CI bound 0.09":0.09}
+    if power_basis != "Custom effect size":
+        st.session_state["framework_d"] = preset_d[power_basis]
+    info_box("Planning defaults use conservative lower confidence-bound values from the dossier: general stigma g≈0.06, help-seeking intention g≈0.07 and help-seeking attitude g≈0.09. These are approximate standardized-effect inputs for a normal-approximation, two-independent-arm calculation (two-sided α=.05); confirm with a specialist power tool and the planned design before preregistration.")
     c1, c2, c3 = st.columns(3)
-    d = c1.slider("Expected effect size (Cohen's d)", 0.10, 0.80, 0.30, 0.05, key="framework_d")
+    d = c1.slider("Planning effect size (standardized mean difference)", 0.04, 0.80, 0.06, 0.01, key="framework_d")
     power_target = c2.slider("Target power", 0.70, 0.95, 0.80, 0.01, key="framework_power")
     attrition = c3.slider("Attrition (to inflate N)", 0.0, 0.35, 0.15, 0.01, key="framework_attrition")
 
@@ -5472,9 +5496,9 @@ def render_evidence_lived_experience() -> None:
     st.markdown("### What empirical research currently supports")
     rows = [
         {"Evidence": "Youth anti-stigma interventions", "Sample / design": "97 randomized controlled trials; 43,852 young people", "Finding": "Meta-analysis found short-term improvements in stigma-related outcomes; social-contact interventions had stronger effects on stigma-related behaviours than education-only approaches.", "Limit": "Short-term outcomes; do not equate attitude change with actual help-seeking or durable behaviour change.", "Source": "Crockett et al. (2025)"},
-        {"Evidence": "Narrative persuasion meta-analysis", "Sample / design": "40 articles; 46 effect sizes across stigmatized conditions", "Finding": "Narratives showed a small overall effect on stigma reduction; first-person perspective was reported as a moderator.", "Limit": "Not mental-health-only; effect is small and context-dependent.", "Source": "Zhang & Guidry (2022)"},
-        {"Evidence": "Lived-experience vs actor video", "Sample / design": "N=1,216; randomized video intervention", "Finding": "Both brief videos reduced mental-health stigma; the lived-experience speaker was not clearly superior to an actor guided by lived-experience focus groups.", "Limit": "Brief, immediate outcomes; not proof of long-term behavioural change.", "Source": "Amsalem et al. (2023)"},
-        {"Evidence": "This Is My Brave storytelling RCT", "Sample / design": "N=153 adults; randomized comparison", "Finding": "The storytelling-video condition reduced perceived difference from people with mental illness and reduced desired social distance versus comparison conditions.", "Limit": "One programme and sample; avoid broad generalization.", "Source": "Kosyluk et al. (2021)"},
+        {"Evidence": "Narrative persuasion meta-analysis", "Sample / design": "40 articles; 46 effect sizes across stigmatized conditions", "Finding": "Narratives showed a small overall effect on stigma reduction; first-person perspective was reported as a moderator.", "Limit": "Not mental-health-only; effect is small and context-dependent.", "Source": "Zhuang & Guidry (2022)"},
+        {"Evidence": "Lived-experience vs actor video", "Sample / design": "N=1,216; randomized video intervention", "Finding": "Randomized comparison, N=1,216 (ages 18–30); do not claim lived-experience speaker superiority or equivalence without verified full-text results.", "Limit": "Brief, immediate outcomes; not proof of long-term behavioural change.", "Source": "Amsalem et al. (2023)"},
+        {"Evidence": "This Is My Brave storytelling RCT", "Sample / design": "Randomized comparison; sample size not confirmed in the dossier", "Finding": "This Is My Brave videos and the comparison video both reduced desired social distance more than control.", "Limit": "One programme and sample; avoid broad generalization.", "Source": "Kosyluk et al. (2021)"},
         {"Evidence": "Mental Health Literacy Scale", "Sample / design": "Systematic review of 16 validation studies", "Finding": "15 of 15 studies reporting internal consistency were rated very good or adequate; reported alpha values ranged .72–.89.", "Limit": "Language versions and factor structures vary; translation alone does not establish measurement equivalence.", "Source": "ElKhalil et al. (2024)"},
         {"Evidence": "Mental Help Seeking Attitudes Scale", "Sample / design": "Scale development; Study 1 N=857 US adults", "Finding": "Nine-item measure evaluated with EFA, CFA and item-response methods; test-retest work was also reported.", "Limit": "A validated English instrument is not automatically validated in Azerbaijani or other populations.", "Source": "Hammer et al. (2018)"},
     ]
@@ -5495,7 +5519,7 @@ def render_evidence_lived_experience() -> None:
     st.markdown("### Research references")
     references = [
         ("Crockett et al. (2025) — Interventions to Reduce Mental Health Stigma in Young People", "https://scispace.com/papers/interventions-to-reduce-mental-health-stigma-in-young-people-403709mde4bc"),
-        ("Zhang & Guidry (2022) — Does Storytelling Reduce Stigma?", "https://scispace.com/papers/does-storytelling-reduce-stigma-a-meta-analytic-view-of-1yzezd46"),
+        ("Zhuang & Guidry (2022) — Does Storytelling Reduce Stigma?", "https://scispace.com/papers/does-storytelling-reduce-stigma-a-meta-analytic-view-of-1yzezd46"),
         ("Amsalem et al. (2023) — Stigma Reduction Via Brief Video Interventions", "https://scispace.com/papers/stigma-reduction-via-brief-video-interventions-comparing-2h8eeg0hta"),
         ("Kosyluk et al. (2021) — This Is My Brave randomized controlled trial", "https://scispace.com/papers/challenging-the-stigma-of-mental-illness-through-creative-2uhrno7w4o"),
         ("ElKhalil et al. (2024) — MHLS measurement properties systematic review", "https://scispace.com/papers/measurement-properties-of-the-mental-health-literacy-scale-2qm81x7091hj"),
@@ -5548,6 +5572,481 @@ def render_evidence_lived_experience() -> None:
     """)
 
 
+
+
+# =============================================================================
+# 22A. RESEARCH-GRADE VALIDATION LAYER (v8.0)
+# =============================================================================
+
+STIGMA_TAXONOMY = {
+    "mode": ["expressed_or_enacted", "perceived_or_experienced", "both", "unclear"],
+    "domain": ["public", "structural", "associative", "self", "none", "unclear"],
+    "public_subfactor": ["cognitive", "affective", "behavioural", "not_applicable"],
+    "components": [
+        "dangerousness", "personal_responsibility_or_blame", "uncontrollable",
+        "controllable", "moral_or_character_flaw", "pity_or_condescension",
+        "trivialisation", "immutability", "segregation_endorsement", "coercion",
+        "contamination", "incompetence", "fear", "anger", "disgust",
+        "ambivalence", "social_distancing", "bullying_or_mocking"
+    ],
+}
+ANNOTATION_SCHEMA_VERSION = "1.0.0"
+
+STIGMA_CONTEXT_REGRESSION_CASES = [
+    {"case":"Critique of stigma","text":"The claim that people with schizophrenia are dangerous is a harmful stereotype.",
+     "expected_annotation":"stigma_absent; critique/anti-stigma context","reason":"Discussing or criticising stigma is not automatically endorsing it."},
+    {"case":"Reported enacted stigma","text":"My supervisor called me weak because I sought therapy.",
+     "expected_annotation":"stigma_present; reported/enacted; context reviewed","reason":"Describes an incident of stigma by another actor."},
+    {"case":"Clinical/risk framing","text":"The article discusses suicide prevention and clinical warning signs.",
+     "expected_annotation":"Do not auto-label stigma","reason":"Risk/clinical language alone is not stigma."},
+    {"case":"Sentiment mismatch","text":"The advocacy group condemns exclusion and asks for equal access.",
+     "expected_annotation":"Stigma and sentiment coded separately","reason":"Sentiment is not a proxy for stigma."},
+    {"case":"Structural exclusion","text":"The clinic refuses reasonable access to people with psychosocial disabilities.",
+     "expected_annotation":"Review for structural stigma","reason":"Structural exclusion may not contain obvious negative sentiment."},
+    {"case":"Self-directed shame in hopeful text","text":"I am hopeful now, but I still feel ashamed of my diagnosis.",
+     "expected_annotation":"Review for self-stigma despite positive tone","reason":"Hopeful tone does not cancel self-directed shame."},
+    {"case":"Trivialisation","text":"ADHD is just an excuse.",
+     "expected_annotation":"Review for trivialisation / blame","reason":"A short phrase can express stigma without toxicity."},
+]
+
+CRISIS_RULESET_VERSION = "8.0.0"
+
+EVIDENCE_DOSSIER = [
+    {"id":"crockett_2025","authors":"Crockett et al.","year":2025,
+     "journal":"JAMA Network Open","doi":"10.1001/jamanetworkopen.2024.54730",
+     "url":"https://doi.org/10.1001/jamanetworkopen.2024.54730",
+     "design":"Systematic review and three-level meta-analysis",
+     "n":"97 studies; 43,852 people aged 10–24; pooled analyses used 74 studies",
+     "key_results":{"knowledge":"Hedges g=0.66 (95% CI 0.43–0.89)",
+                    "attitudes":"g=0.38 (0.20–0.56)","behaviours":"g=0.29 (0.13–0.45)",
+                    "general_stigma":"g=0.20 (0.06–0.34)",
+                    "help_seeking_attitudes":"g=0.18 (0.09–0.28)",
+                    "help_seeking_intentions":"g=0.14 (0.07–0.21)"},
+     "limitations":"Short-term outcomes; long-term follow-up needed. Included-study count differs from pooled-model count.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://doi.org/10.1001/jamanetworkopen.2024.54730"},
+    {"id":"zhuang_guidry_2022","authors":"Zhuang & Guidry","year":2022,
+     "journal":"Basic and Applied Social Psychology","doi":"10.1080/01973533.2022.2039657",
+     "url":"https://doi.org/10.1080/01973533.2022.2039657",
+     "design":"Meta-analysis","n":"46 effect sizes from 40 articles",
+     "key_results":{"overall":"Small overall narrative-persuasion effect; first-person narratives more effective in reported analysis."},
+     "limitations":"Broader stigma literature; not a mental-health-only pooled estimate.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://doi.org/10.1080/01973533.2022.2039657"},
+    {"id":"baes_2026","authors":"Baes et al.","year":2026,
+     "journal":"AACL-IJCNLP","doi":None,
+     "url":"https://aclanthology.org/2026.aacl-long.120/",
+     "design":"Human-annotated benchmark and model evaluation",
+     "n":"470 targeted passages; not a prevalence sample",
+     "key_results":{"agreement":"Stigma-presence exact agreement .66; Gwet AC1 .40. Model F1 varied; in-domain performance did not transfer reliably."},
+     "limitations":"Targeted corpus; modest human agreement; not an Azerbaijani benchmark.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://aclanthology.org/2026.aacl-long.120/"},
+    {"id":"jilka_2022","authors":"Jilka et al.","year":2022,
+     "journal":"npj Schizophrenia","doi":"10.1038/s41537-021-00197-6",
+     "url":"https://doi.org/10.1038/s41537-021-00197-6",
+     "design":"Service-user annotated social-media text classification","n":"746 tweets",
+     "key_results":{"model_selection":"Service-user input informed which error type to prioritize."},
+     "limitations":"Domain-specific data; local external validation is required.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://doi.org/10.1038/s41537-021-00197-6"},
+    {"id":"putnick_bornstein_2016","authors":"Putnick & Bornstein","year":2016,
+     "journal":"Developmental Review","doi":"10.1016/j.dr.2016.06.004",
+     "url":"https://doi.org/10.1016/j.dr.2016.06.004",
+     "design":"Methodological review","n":"126 articles; 269 invariance tests",
+     "key_results":{"invariance":"Assess measurement invariance before comparing latent means across groups."},
+     "limitations":"Does not validate any instrument in Azerbaijani.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://doi.org/10.1016/j.dr.2016.06.004"},
+    {"id":"rasulov_2018","authors":"Rasulov","year":2018,
+     "journal":"Kazan Medical Journal","doi":"10.17816/KMJ2018-131",
+     "url":"https://pubmed.ncbi.nlm.nih.gov/29927414/",
+     "design":"Cross-sectional regional questionnaire study","n":"996 complete questionnaires",
+     "key_results":{"themes":"Social distance, perceived social threat and tolerant attitude."},
+     "limitations":"Nine ad hoc items, not a validated scale; thematic guidance only.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://pubmed.ncbi.nlm.nih.gov/29927414/"},
+    {"id":"munir_2022","authors":"Munir et al.","year":2022,
+     "journal":"Psychiatry Research","doi":"10.1016/j.psychres.2022.114409",
+     "url":"https://doi.org/10.1016/j.psychres.2022.114409",
+     "design":"Cross-national RIBS study of medical students",
+     "n":"Azerbaijan 512; Kazakhstan 450; Turkey 268; North Macedonia 257; Poland 317",
+     "key_results":{"finding":"Social-distance behaviour did not improve with advancing grade."},
+     "limitations":"Medical-student sample and uneven sex ratios; cross-country comparisons need invariance testing.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://doi.org/10.1016/j.psychres.2022.114409"},
+    {"id":"niederkrotenthaler_2022","authors":"Niederkrotenthaler et al.","year":2022,
+     "journal":"The Lancet Public Health","doi":"10.1016/S2468-2667(21)00274-7",
+     "url":"https://doi.org/10.1016/S2468-2667(21)00274-7",
+     "design":"Systematic review and meta-analysis of hope/recovery stories",
+     "n":"Six RCTs",
+     "key_results":{"suicidal_ideation":"Pooled SMD −0.22 (95% CI −0.39 to −0.04); I²=5%.",
+                    "help_seeking":"SMD 0.14 (−0.15 to 0.43), four studies; not statistically significant."},
+     "limitations":"Primary analysis restricted to participants with some vulnerability; help-seeking evidence insufficient.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://doi.org/10.1016/S2468-2667(21)00274-7"},
+    {"id":"niederkrotenthaler_2020","authors":"Niederkrotenthaler et al.","year":2020,
+     "journal":"BMJ","doi":None,"url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC7190013/",
+     "design":"Systematic review and meta-analysis of suicide reporting",
+     "n":"Not imported from dossier",
+     "key_results":{"finding":"Existence and source identified; effect sizes not read into this app."},
+     "limitations":"No effect size displayed until primary paper is checked.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC7190013/"},
+    {"id":"niederkrotenthaler_2010","authors":"Niederkrotenthaler et al.","year":2010,
+     "journal":"The British Journal of Psychiatry","doi":None,
+     "url":"https://www.cambridge.org/core/journals/the-british-journal-of-psychiatry/article/role-of-media-reports-in-completed-and-prevented-suicide-werther-v-papageno-effects/DFF62CAE7A44147EE9CAB4DFB50B49F0",
+     "design":"Ecological media-content study",
+     "n":"497 Austrian print reports, January–June 2005",
+     "key_results":{"finding":"Repetitive reporting and suicide myths were associated with higher suicide rates; ecological association, not individual causal proof."},
+     "limitations":"Ecological design; avoid causal interpretation.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://www.cambridge.org/core/journals/the-british-journal-of-psychiatry/article/role-of-media-reports-in-completed-and-prevented-suicide-werther-v-papageno-effects/DFF62CAE7A44147EE9CAB4DFB50B49F0"},
+    {"id":"amsalem_selfie_2023","authors":"Amsalem et al.","year":2023,
+     "journal":"Psychiatric Services","doi":"10.1176/appi.ps.20220168",
+     "url":"https://pubmed.ncbi.nlm.nih.gov/36254455/",
+     "design":"Two randomized controlled trials",
+     "n":"895 young adults; 637 adolescents",
+     "key_results":{"effect_size":"Reported Cohen d ranges 0.31–0.76 and 0.13–0.47 are within-group changes, not between-group effects."},
+     "limitations":"Do not describe within-group change as treatment-vs-control effect.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://pubmed.ncbi.nlm.nih.gov/36254455/"},
+    {"id":"kosyluk_storytelling","authors":"Kosyluk et al.","year":2021,
+     "journal":"Community Mental Health Journal","doi":"10.1007/s10597-020-00625-4",
+     "url":"https://doi.org/10.1007/s10597-020-00625-4",
+     "design":"Randomized video study",
+     "n":"Not confirmed in dossier",
+     "key_results":{"finding":"This Is My Brave and comparison videos both reduced desired social distance more than control."},
+     "limitations":"Existing app's N=153 was not confirmed.",
+     "status":"V","verified_on":"2026-12-10",
+     "source_url":"https://doi.org/10.1007/s10597-020-00625-4"},
+    {"id":"crisis_detection_preprint_2026","authors":"Authors as listed in medRxiv record","year":2026,
+     "journal":"medRxiv preprint","doi":None,
+     "url":"https://www.medrxiv.org/content/10.64898/2026.01.12.26343914v1.full",
+     "design":"Clinician-validated chatbot conversation segment screening",
+     "n":"200 segments",
+     "key_results":{"finding":"High-sensitivity configuration reported a 1.1% false-negative rate and 40.7% false-positive rate in this dataset."},
+     "limitations":"Preprint; dataset-specific trade-off; not an expected performance estimate for this app.",
+     "status":"P","verified_on":"2026-12-10",
+     "source_url":"https://www.medrxiv.org/content/10.64898/2026.01.12.26343914v1.full"},
+    {"id":"azerbaijani_nlp_foundations_2024","authors":"Authors of Open Foundation Models for Azerbaijani","year":2024,
+     "journal":"arXiv preprint","doi":None,"url":"https://arxiv.org/html/2407.02337v1",
+     "design":"Language resources and benchmark paper","n":"DOLLMA corpus: 651.1 million words",
+     "key_results":{"resources":"Azerbaijani language resources and general NLP benchmarks; not stigma/crisis labels."},
+     "limitations":"Use as language-model baseline/pretraining resource only; not a stigma benchmark.",
+     "status":"V","verified_on":"2026-12-10","source_url":"https://arxiv.org/html/2407.02337v1"},
+    {"id":"azerbaijani_roberta_2024","authors":"Ziyaden et al.","year":2024,
+     "journal":"PeerJ Computer Science","doi":"10.7717/peerj-cs.1974",
+     "url":"https://peerj.com/articles/cs-1974/",
+     "design":"Azerbaijani RoBERTa and labelled news dataset",
+     "n":"Not imported from dossier",
+     "key_results":{"resources":"Potential language baseline; not stigma or crisis annotation."},
+     "limitations":"Translation-based augmentation and task mismatch; requires domain-specific evaluation.",
+     "status":"V","verified_on":"2026-12-10","source_url":"https://peerj.com/articles/cs-1974/"},
+    {"id":"amsalem_actor_lived_2023","authors":"Amsalem et al.","year":2023,
+     "journal":"Psychiatric Services","doi":"10.1176/appi.ps.20230215",
+     "url":"https://psychiatryonline.org/doi/10.1176/appi.ps.20230215",
+     "design":"Randomized comparison of lived-experience speaker and actor-led video",
+     "n":"1,216 participants aged 18–30",
+     "key_results":{"finding":"The app must not state that lived-experience speakers were or were not superior; the comparative result was not checked in accessible full text."},
+     "limitations":"Full text was paywalled in the supplied verification dossier; comparative claim remains unverified.",
+     "status":"U","verified_on":None,
+     "source_url":"https://psychiatryonline.org/doi/10.1176/appi.ps.20230215"},
+    {"id":"ismayilova_xavier_munir_2019","authors":"Ismayilova, Xavier & Munir","year":2019,
+     "journal":"Needs assessment record","doi":None,"url":None,
+     "design":"Azerbaijan mental-health needs assessment",
+     "n":"Not visible in retrieved source",
+     "key_results":{"finding":"Secondary snippet reports negative stereotypes and low acceptance of psychological treatment; exact wording and denominator not verified."},
+     "limitations":"Sample and primary source wording must be confirmed before quantitative display.",
+     "status":"P","verified_on":"2026-12-10","source_url":None},
+    {"id":"meng_2025","authors":"Meng et al.","year":2025,
+     "journal":"ACL / arXiv","doi":None,"url":"https://arxiv.org/abs/2505.12727",
+     "design":"Expert-annotated human–chatbot interview corpus using an attribution model",
+     "n":"Not imported from dossier",
+     "key_results":{"finding":"Existence of the corpus/paper recorded; no performance result imported."},
+     "limitations":"Use as methodological reference only; verify dataset license and task fit before reuse.",
+     "status":"V","verified_on":"2026-12-10","source_url":"https://arxiv.org/abs/2505.12727"},
+    {"id":"low_resource_crisis_lexicon_2022","authors":"Authors of low-resource crisis lexicon study","year":2022,
+     "journal":"arXiv preprint","doi":None,"url":"https://arxiv.org/pdf/2209.04830",
+     "design":"Low-resource language lexicon development",
+     "n":"200 positive counselling sessions; 67 phrases vetted by psychologists",
+     "key_results":{"finding":"Lexicon caught explicit phrases but did not adequately handle negation; ideation and intent were distinguished."},
+     "limitations":"Preprint and language/domain-specific; not an Azerbaijani accuracy estimate.",
+     "status":"P","verified_on":"2026-12-10","source_url":"https://arxiv.org/pdf/2209.04830"},
+    {"id":"crisis_voting_preprint_2025","authors":"Authors as listed on arXiv","year":2025,
+     "journal":"arXiv preprint","doi":None,"url":"https://arxiv.org/pdf/2510.08365",
+     "design":"Two-stage voting crisis-language classifier",
+     "n":"In-domain datasets; sample details not imported",
+     "key_results":{"finding":"Reported F1 values are in-domain only and must not be used as expected performance for this application."},
+     "limitations":"Preprint, in-domain evaluation; not transferable to this project without external test.",
+     "status":"P","verified_on":"2026-12-10","source_url":"https://arxiv.org/pdf/2510.08365"},
+    {"id":"atmhps_az_2026","authors":"Shahhuseynbayova et al.","year":2026,
+     "journal":"Unverified preprint record","doi":None,"url":None,
+     "design":"Claimed Azerbaijani scale validation","n":"Unverified",
+     "key_results":{"finding":"No validation claim imported into the validated-instrument catalogue."},
+     "limitations":"Bibliographic record, dataset, scoring guide and psychometric outputs require independent verification.",
+     "status":"U","verified_on":None,"source_url":None}
+]
+
+CRISIS_RESOURCES = {
+    "AZ":[
+        {"name":"Emergency services","number":"112","audience":"General emergency",
+         "hours":"Not specified","source":"https://findahelpline.com/countries/az",
+         "status":"P","last_verified":None,
+         "note":"Confirm current service scope with the operator."},
+        {"name":"Youth crisis line — Initiative for Development","number":"510-66-36",
+         "audience":"Ages 14–29","hours":"One aggregator lists daily 09:00–18:00; other listings omit hours",
+         "source":"https://www.mhamoose.com/crisis-lines",
+         "status":"P","last_verified":None,
+         "note":"Secondary listings only; call operator to confirm number, eligibility and hours before publishing as active."},
+        {"name":"Azerbaijan Child Helpline Service","number":"(012) 480 22 80; (050) 680 22 80",
+         "audience":"Children and young people; confirm eligibility with operator",
+         "hours":"Find A Helpline lists free 24/7 service; numbers appear on TherapyRoute",
+         "source":"https://findahelpline.com/countries/az",
+         "status":"P","last_verified":None,
+         "note":"Cross-source listing; operator confirmation required. Do not promise confidentiality."}
+    ],
+    "policy":"Publish no helpline as verified until the operator confirms number, audience, hours and operating status. Do not promise confidentiality."
+}
+
+
+def build_master_evidence_registry():
+    """Normalize legacy evidence entries into one provenance-aware schema."""
+    merged = {}
+    def put(row):
+        key = row.get("doi") or row.get("id") or row.get("url") or row.get("title")
+        if not key: return
+        merged[str(key)] = row
+    for e in EVIDENCE_LIBRARY:
+        put({
+            "id": f"legacy_library_{e.get('n','x')}",
+            "authors": e.get("authors"), "year": e.get("year"),
+            "journal": None, "doi": None, "url": e.get("url"),
+            "design": e.get("meta"), "n": None,
+            "key_results": {"summary": e.get("key_finding")},
+            "limitations": "Legacy entry; source-specific verification and limitations require review.",
+            "status": "U", "verified_on": None, "source_url": e.get("url")
+        })
+    for e in EVIDENCE_V4:
+        raw_status = str(e.get("status",""))
+        status = "V" if raw_status.startswith("VERIFIED") else "U"
+        doi = e.get("doi")
+        put({
+            "id": e.get("id"), "authors": e.get("ref"), "year": None,
+            "journal": None, "doi": doi,
+            "url": ("https://doi.org/" + doi) if doi else None,
+            "design": e.get("design"), "n": None,
+            "key_results": {"summary": e.get("findings")},
+            "limitations": "Legacy entry; retain source-level caveats and verify any newly added numerical claim.",
+            "status": status, "verified_on": "2026-12-05" if status == "V" else None,
+            "source_url": ("https://doi.org/" + doi) if doi else None
+        })
+    for e in EVIDENCE_DOSSIER:
+        put(dict(e))
+    return sorted(merged.values(), key=lambda x: (x.get("year") or 0, x.get("id") or ""), reverse=True)
+
+def load_evidence_master():
+    registry_path = Path(__file__).with_name("neurometric_evidence_registry.json")
+    if registry_path.exists():
+        try:
+            payload = json.loads(registry_path.read_text(encoding="utf-8"))
+            required = {"id","authors","year","journal","doi","url","design","n",
+                        "key_results","limitations","status","verified_on","source_url"}
+            if isinstance(payload, list) and all(required.issubset(row) for row in payload):
+                return payload
+            warnings.warn("Evidence registry schema mismatch; using embedded fallback.")
+        except Exception as exc:
+            warnings.warn(f"Could not load evidence registry: {exc}; using embedded fallback.")
+    return build_master_evidence_registry()
+
+EVIDENCE_MASTER = load_evidence_master()
+CURRENT_LABEL_MAPPING = [
+    {"legacy_label":"reported_stigma",
+     "mapping":"stigma_present only when the text describes an enacted stigma incident; otherwise context-dependent / unclear",
+     "taxonomy":"mode=perceived_or_experienced or both; domain determined from target/context",
+     "note":"A quoted stereotype as a topic is not automatically stigma-present."},
+    {"legacy_label":"rejected_stigma",
+     "mapping":"stigma_absent when the passage explicitly rejects or critiques the stigmatizing proposition",
+     "taxonomy":"mode=unclear; domain=none; record anti-stigma stance separately",
+     "note":"Do not count the criticised proposition as author endorsement."},
+    {"legacy_label":"possible_self_stigma",
+     "mapping":"human-review candidate; do not auto-confirm",
+     "taxonomy":"domain=self; mode=perceived_or_experienced; component assigned by coder",
+     "note":"Self-directed shame may coexist with hopeful or positive tone."},
+    {"legacy_label":"potentially_endorsing_stigma",
+     "mapping":"candidate stigma_present; requires context and stance review",
+     "taxonomy":"mode=expressed_or_enacted; domain=public; sub-factor/component coded by humans",
+     "note":"Do not treat lexical match alone as a gold label."},
+]
+
+
+def gwet_ac1_nominal(a: pd.Series, b: pd.Series) -> Optional[float]:
+    """Gwet AC1 for two nominal raters."""
+    df = pd.DataFrame({"a":a,"b":b}).dropna()
+    if len(df) < 2: return None
+    aa, bb = df.a.astype(str), df.b.astype(str)
+    cats = sorted(set(aa) | set(bb))
+    if len(cats) < 2: return None
+    po = float((aa == bb).mean())
+    pooled = pd.concat([aa,bb], ignore_index=True).value_counts(normalize=True)
+    k = len(cats)
+    pe = sum(float(pooled.get(c,0))*(1-float(pooled.get(c,0))) for c in cats)/(k-1)
+    return None if abs(1-pe) < 1e-12 else float((po-pe)/(1-pe))
+
+def bootstrap_agreement_ci(a: pd.Series, b: pd.Series, metric: str,
+                            n_boot: int=2000, seed: int=20261210):
+    """Paired-item bootstrap interval; resamples items rather than coder labels."""
+    df = pd.DataFrame({"a":a,"b":b}).dropna().reset_index(drop=True)
+    if len(df) < 5: return (None,None)
+    rng = np.random.default_rng(seed); vals=[]
+    for _ in range(n_boot):
+        ix = rng.integers(0,len(df),len(df)); x=df.iloc[ix].a; y=df.iloc[ix].b
+        value = cohens_kappa(x,y).get("kappa") if metric=="kappa" else gwet_ac1_nominal(x,y)
+        if value is not None and np.isfinite(value): vals.append(float(value))
+    if len(vals) < max(100,int(n_boot*.5)): return (None,None)
+    lo,hi=np.percentile(vals,[2.5,97.5]); return float(lo),float(hi)
+
+def classify_alpha_convention(value):
+    if value is None: return "Not estimable"
+    if value < .667: return "Below tentative-use convention"
+    if value < .800: return "Tentative conclusions only"
+    return "Meets ≥ .800 convention"
+
+def crisis_review_tier(text_value: str) -> dict:
+    """Text-framing triage only. Never estimates clinical risk."""
+    low=norm_text(str(text_value or ""))
+    first=["i want to die","i want to kill myself","i am suicidal","i'm suicidal",
+           "özümü öldürmək istəyirəm","ölmək istəyirəm","yaşamaq istəmirəm","həyatıma son"]
+    negated=["i am not suicidal","i'm not suicidal","i do not want to die","i don't want to die",
+             "intihar etmək istəmirəm","özümü öldürmək istəmirəm"]
+    info=["suicide prevention","discusses suicide","intiharın qarşısının alınması"]
+    mfirst=[x for x in first if x in low]; mneg=[x for x in negated if x in low]
+    minfo=[x for x in info if x in low]
+    if mneg: tier="negated_review"; reason="Negated wording requires contextual human review."
+    elif mfirst: tier="first_person"; reason="First-person crisis wording matched; not a clinical risk category."
+    elif minfo: tier="informational"; reason="Informational discussion cue; inspect quotation and context."
+    elif any(x in low for x in ["want to disappear","wish i could vanish","kaş yox olaydım"]):
+        tier="possible"; reason="Ambiguous disappearance wording; human review recommended."
+    else: tier="no_rule_match"; reason="No configured phrase matched; this does not mean no risk."
+    return {"tier":tier,"matches":mfirst+mneg+minfo,"rule_id":"CRISIS_V8_CONTEXT_01",
+            "lexicon_version":CRISIS_RULESET_VERSION,"reason":reason,
+            "clinical_interpretation":False}
+
+def validate_annotation_upload(df: pd.DataFrame):
+    required={"item_id","annotator_id","label"}; missing=required-set(df.columns)
+    if missing: raise ValueError("Missing columns: "+", ".join(sorted(missing)))
+    clean=df.copy()
+    for c in required: clean[c]=clean[c].astype(str).str.strip()
+    clean=clean[(clean.item_id!="")&(clean.annotator_id!="")&(clean.label!="")]
+    if clean.duplicated(["item_id","annotator_id"]).any():
+        raise ValueError("One label per item/annotator/construct is allowed.")
+    if clean.annotator_id.nunique()<2: raise ValueError("At least two annotators are required.")
+    return clean
+
+def render_research_grade_validation():
+    section_header("METHODS · ANNOTATION · RELIABILITY · GENERALISATION",
+                   "Research-grade Validation Studio",
+                   "Human-coded corpora, agreement statistics, benchmark governance and reproducible evaluation.")
+    st.warning("The text engine remains UNVALIDATED. Software regression tests are not empirical accuracy; no clinical or psychometric validity is claimed.")
+    tabs=st.tabs(["Annotation protocol","Reliability analysis","Crisis review","Evidence dossier","Quality gates"])
+    with tabs[0]:
+        st.markdown("### Annotation schema")
+        st.caption(f"Schema version: {ANNOTATION_SCHEMA_VERSION}. Crisis is independent from stigma.")
+        st.json({"stigma":{"presence":["present","absent","unclear"],**STIGMA_TAXONOMY},
+                 "crisis":["first_person","possible","informational","negated_review","none"],
+                 "provenance":["item_id","source_id","source_type","language","sampling_stratum",
+                               "annotator_id","codebook_version","adjudicated","timestamp"]})
+        st.markdown("A passage that merely discusses or criticises stigma is stigma-absent. A passage describing an incident of stigma enacted by another person may be stigma-present. Keep speaker, stance, quotation and time separate.")
+        st.markdown("Workflow: sampling frame → pilot double coding → codebook revision → frozen codebook → blind independent coding → source-level locked test split → adjudication after reliability.")
+        st.download_button("Download annotation schema",
+            data=json.dumps({"version":ANNOTATION_SCHEMA_VERSION,"taxonomy":STIGMA_TAXONOMY,
+                             "crisis_labels":["first_person","possible","informational","negated_review","none"]},
+                            ensure_ascii=False,indent=2),
+            file_name="neurometric_annotation_schema.json",mime="application/json")
+    with tabs[1]:
+        st.markdown("### Inter-annotator reliability")
+        st.caption("CSV format: item_id, annotator_id, label; optional construct, source_id and language.")
+        up=st.file_uploader("Upload independent human annotations",type=["csv"],key="ng_reliability_csv")
+        if up:
+            try:
+                dat=validate_annotation_upload(pd.read_csv(up))
+                if "construct" in dat:
+                    cons=sorted(dat.construct.dropna().unique())
+                    selected=st.selectbox("Construct",cons)
+                    dat=dat[dat.construct==selected]
+                wide=dat.pivot(index="item_id",columns="annotator_id",values="label")
+                coders=list(wide.columns)
+                if len(coders)<2: st.error("Two overlapping annotators are required.")
+                else:
+                    c1,c2=st.columns(2)
+                    aa=c1.selectbox("Annotator A",coders,key="ng_aa")
+                    bb=c2.selectbox("Annotator B",[c for c in coders if c!=aa],key="ng_bb")
+                    pair=wide[[aa,bb]].dropna()
+                    if len(pair)<2: st.error("Insufficient overlapping coded items.")
+                    else:
+                        kap=cohens_kappa(pair[aa],pair[bb]).get("kappa")
+                        ac1=gwet_ac1_nominal(pair[aa],pair[bb])
+                        kci=bootstrap_agreement_ci(pair[aa],pair[bb],"kappa")
+                        aci=bootstrap_agreement_ci(pair[aa],pair[bb],"ac1")
+                        m1,m2,m3=st.columns(3)
+                        m1.metric("Paired items",len(pair))
+                        m2.metric("Cohen's κ","—" if kap is None else f"{kap:.3f}")
+                        m3.metric("Gwet's AC1","—" if ac1 is None else f"{ac1:.3f}")
+                        st.write("Cohen κ 95% paired-item bootstrap CI:", "Not estimable" if kci[0] is None else f"{kci[0]:.3f}–{kci[1]:.3f}")
+                        st.write("AC1 95% paired-item bootstrap CI:", "Not estimable" if aci[0] is None else f"{aci[0]:.3f}–{aci[1]:.3f}")
+                        st.write("Exact agreement:",f"{(pair[aa]==pair[bb]).mean():.3f}")
+                        # Encode all categories consistently for multi-rater nominal alpha.
+                        cats=sorted(set(dat.label.astype(str)))
+                        catmap={v:i for i,v in enumerate(cats)}
+                        matrix=wide.apply(lambda col: col.map(catmap)).to_numpy(dtype=float)
+                        alpha_val=krippendorff_alpha_nominal(matrix)
+                        st.write("Krippendorff α (nominal, multi-rater):",
+                                 "Not estimable" if alpha_val is None else f"{alpha_val:.3f} — {classify_alpha_convention(alpha_val)}")
+                        st.caption("Conventions: α ≥ .800 for reliable conclusions; .667–.800 for tentative conclusions; below .667 is insufficient for firm conclusions. Pre-specify thresholds and report uncertainty.")
+                        st.dataframe(pair.reset_index(),hide_index=True,use_container_width=True)
+            except Exception as exc: st.error(f"Could not analyse file: {exc}")
+        else: st.info("No annotation data uploaded; no reliability result is claimed.")
+    with tabs[2]:
+        st.markdown("### Crisis-language review — not clinical risk assessment")
+        sample=st.text_area("Text for rule inspection",key="ng_crisis_text")
+        if st.button("Inspect wording",key="ng_crisis_inspect"):
+            result=crisis_review_tier(sample)
+            st.write("Text-framing tier:",result["tier"])
+            st.write("Rule / lexicon:",result["rule_id"],"/",result["lexicon_version"])
+            st.write(result["reason"]); st.json(result)
+        st.error("No-rule-match does not mean no risk. Never use this feature to diagnose, predict suicide, determine urgency or replace a trained human responder.")
+        st.json(CRISIS_RESOURCES)
+    with tabs[3]:
+        st.markdown("### Verified evidence dossier")
+        view=pd.DataFrame([{"Study":f"{e.get('authors') or 'Unknown authors'} ({e.get('year') or 'n.d.'})",
+                            "Design":e.get("design"), "Sample":e.get("n"),
+                            "Status":e.get("status","U"),
+                            "Verified":e.get("verified_on") or "Not verified",
+                            "Limitations":e.get("limitations"),
+                            "Source":e.get("source_url") or "Unavailable"}
+                           for e in EVIDENCE_MASTER])
+        st.dataframe(view,hide_index=True,use_container_width=True)
+        st.caption("V = checked as recorded in the dossier; P = preprint/secondary source; U = unverified. Inclusion never upgrades a status.")
+        st.download_button("Download evidence dossier JSON",
+            data=json.dumps(EVIDENCE_MASTER,ensure_ascii=False,indent=2),
+            file_name="neurometric_evidence_registry.json",mime="application/json")
+        st.markdown("- Distinguish included-study counts from pooled-analysis counts.\n- Separate within-group change from between-group effects.\n- Keep sentiment, toxicity, hate speech and stigma as separate constructs.\n- Do not transfer English benchmark performance to Azerbaijani.")
+    with tabs[4]:
+        gates=[
+          ("Independent annotation","≥2 trained human annotators; blind coding","Not completed"),
+          ("Reliability","α, κ and AC1 with uncertainty and disagreement log","Not measured"),
+          ("Sampling","Documented sampling frame, inclusion criteria and deduplication","Not completed"),
+          ("Locked test","Source-level split; frozen codebook/model; one-time evaluation","Not established"),
+          ("Azerbaijani validity","Native-speaker review, dialect coverage and construct validation","Not established"),
+          ("Crisis safety","Human escalation protocol, false-negative audit, verified resources","Not established"),
+          ("Psychometrics","Cognitive interviews, EFA/CFA, reliability and validity evidence","Not completed"),
+          ("Measurement invariance","Configural, metric and scalar tests before mean comparisons","Not tested"),
+          ("Governance","Ethics review and lived-experience advisory input","Not established")]
+        st.dataframe(pd.DataFrame(gates,columns=["Gate","Requirement","Project status"]),
+                     hide_index=True,use_container_width=True)
+        st.caption("These are project readiness statuses, not grades for the cited studies.")
+
+
 # =============================================================================
 # 23. SIDEBAR + ROUTER
 # =============================================================================
@@ -5597,6 +6096,7 @@ ROUTES = {
     SECTIONS[11]: render_global_framework,
     SECTIONS[12]: render_ethics,
     SECTIONS[16]: render_evidence_lived_experience,
+    SECTIONS[17]: render_research_grade_validation,
 }
 register(ROUTES, SECTIONS)
 
