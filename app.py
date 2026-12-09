@@ -152,7 +152,7 @@ st.markdown(
 )
 
 # Subtle full-app photographic background. Keep the asset beside app.py in deployment.
-_HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.jpg")
+_HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.png")
 if _HERO_BG_PATH.exists():
     _hero_b64 = base64.b64encode(_HERO_BG_PATH.read_bytes()).decode("ascii")
     st.markdown(
