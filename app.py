@@ -1,5 +1,5 @@
 """
-THE NEUROMETRIC GAZE — Beyond the Unheard (v7.2 · Single-file Streamlit research prototype)
+THE NEUROMETRIC GAZE — Beyond the Unheard (v9.1 · Single-file Streamlit research prototype)
 ============================================================================================
 Created by Agil Chiragli.
 
@@ -7,7 +7,7 @@ Purpose:
   Exploratory research and education on mental-health media representation,
   stigma, lived-experience storytelling, and help-seeking communication.
 
-v7.2 changes:
+v9.1 changes:
   • Crisis/distress is a separate safety signal and theme, not a stigma label.
   • Crisis levels describe textual framing only; they are not clinical risk levels.
   • Lexical tone scores are withheld for crisis-flagged text and sparse evidence.
@@ -57,9 +57,6 @@ except Exception:  # pragma: no cover
     HAS_SCIPY = False
 
 try:
-    from sklearn.feature_extraction.text import TfidfVectorizer
-    from sklearn.pipeline import FeatureUnion, Pipeline
-    from sklearn.svm import LinearSVC
     from sklearn.model_selection import train_test_split, GroupShuffleSplit
     from sklearn.metrics import (accuracy_score, balanced_accuracy_score, f1_score,
                                  precision_recall_fscore_support, confusion_matrix,
@@ -87,7 +84,7 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "8.0"
+APP_VERSION = "9.1"
 AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
@@ -167,7 +164,7 @@ SECTIONS = [
 ]
 
 # v5.0 modules
-SECTIONS += ["14 · NLP Benchmark", "15 · Survey Design", "16 · Validation Studio", "17 · Evidence & Lived Experience", "18 · Research-grade Validation"]
+SECTIONS += ["14 · NLP Benchmark", "15 · Survey Design", "16 · Validation & Governance", "17 · Evidence & Lived Experience"]
 
 INSTRUMENTS = [
     {"code": "MHLS", "name": "Mental Health Literacy Scale", "items": 35, "factors": 1,
@@ -482,7 +479,7 @@ RELATED_SOURCES = {
 # 4. STATISTICAL FUNCTIONS
 # =============================================================================
 
-def cronbach_alpha(df_items: pd.DataFrame) -> Tuple[Optional[float], int, int]:
+def _cronbach_alpha_legacy(df_items: pd.DataFrame) -> Tuple[Optional[float], int, int]:
     num = df_items.apply(pd.to_numeric, errors="coerce").dropna(how="any")
     k, n = num.shape[1], num.shape[0]
     if k < 2 or n < 3:
@@ -728,7 +725,7 @@ def esc(val: Any) -> str:
     return html.escape(str(val))
 
 
-def sha256_text(text: str) -> str:
+def sha256_text_legacy(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -869,7 +866,7 @@ ADDRESS_RE = re.compile(
 )
 
 
-def detect_pii(text: str) -> List[str]:
+def _detect_pii_legacy(text: str) -> List[str]:
     found = []
     if EMAIL_RE.search(text):
         found.append("email address")
@@ -883,13 +880,13 @@ def detect_pii(text: str) -> List[str]:
     return found
 
 
-def detect_crisis(text: str) -> bool:
+def detect_crisis_legacy(text: str) -> bool:
     t = norm_text(text)
     return any(p in t for p in CRISIS_PHRASES)
 
 
 
-def _sentence_spans(text: str) -> List[Tuple[int, int, str]]:
+def _sentence_spans_legacy(text: str) -> List[Tuple[int, int, str]]:
     """Return sentence spans while retaining original character offsets."""
     return [
         (m.start(), m.end(), m.group(0).strip())
@@ -928,7 +925,7 @@ def _count_lexical_tone(words: List[str]) -> Tuple[int, int]:
     return pos, neg
 
 
-def analyze_story_text(text: str) -> Dict[str, Any]:
+def _analyze_story_text_v3(text: str) -> Dict[str, Any]:
     """
     Transparent rule-based exploratory analysis.
 
@@ -1044,7 +1041,7 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
 # v4.0 SCIENTIFIC ENGINE — overrides the legacy v3.2 text-analysis functions
 # =============================================================================
 # =============================================================================
-# v8.0 — CONSOLIDATED SINGLE-FILE RESEARCH PROTOTYPE
+# v9.1 — CONSOLIDATED SINGLE-FILE RESEARCH PROTOTYPE
 # Everything below is intentionally embedded in this app.py; no local module imports.
 # =============================================================================
 from bisect import bisect_left
@@ -1290,7 +1287,7 @@ def detect_pii(text: str) -> List[str]:
     return found
 
 
-def assess_crisis(text: str) -> Dict[str, Any]:
+def _assess_crisis_legacy(text: str) -> Dict[str, Any]:
     """High-recall language screen; not a suicide-risk assessment or diagnosis.
 
     Levels describe textual framing only. A first-person phrase may still be quoted,
@@ -1437,7 +1434,7 @@ def predict_themes(text: str) -> set:
             for t, v in _analyze_sentence(s[2])["themes"].items() if v}
 
 
-def analyze_story_text(text: str) -> Dict[str, Any]:
+def _analyze_story_text_v4(text: str) -> Dict[str, Any]:
     """Drop-in replacement for the v3.2 function (superset of its keys)."""
     raw = str(text or "")
     spans = _sentence_spans(raw)
@@ -2485,77 +2482,27 @@ def _task_eval(name: str, data: list) -> Dict[str, Any]:
 
 
 def render_benchmark() -> None:
-    _hdr("MEASURED ACCURACY · NOT ASSUMED", "NLP Benchmark & Accuracy",
-         "Every accuracy figure is computed here from labelled data, with 95% CIs. Nothing is asserted.")
-    _box("danger", "<strong>Read this first.</strong> The DEV set was written together with the rules (≈100% by construction). "
-                   "The TEST set was frozen before first evaluation but is still authored by the same party — it is <em>not</em> independent "
-                   "human annotation. A claim of “≥ 90 % accuracy” is only defensible on an independent, human-labelled, "
-                   "representative sample, with inter-annotator κ reported and the <strong>lower</strong> 95% bound near the target.")
-    task = st.selectbox("Task", ["Stigma stance (5-class, sentence)", "Crisis screen (binary)", "PII screen (binary)", "Themes (multi-label)"])
-    split = st.radio("Split", ["TEST (blind, first-run)", "DEV (tuned — optimistic)"], horizontal=True)
-    key = {"Stigma stance (5-class, sentence)": "STANCE", "Crisis screen (binary)": "CRISIS",
-           "PII screen (binary)": "PII", "Themes (multi-label)": "THEMES"}[task]
-    data = getattr(B, f"{key}_{'TEST' if split.startswith('TEST') else 'DEV'}")
-    r = _task_eval(task, data)
-
-    if r["kind"] == "theme":
-        m = st.columns(3)
-        m[0].metric("Micro precision", _f(r["p"]))
-        m[1].metric("Micro recall", _f(r["r"]))
-        m[2].metric("Micro F1", _f(r["f1"]), "≥ target" if r["f1"] >= TARGET else "below 0.90 target", delta_color="off")
-        if r["errs"]:
-            st.dataframe(pd.DataFrame(r["errs"], columns=["text", "gold", "predicted"]), hide_index=True, **STRETCH)
-        return
-
-    rep = r["rep"]
-    acc, (lo, hi) = rep["accuracy"], rep["acc_ci"]
-    m = st.columns(4)
-    m[0].metric("Accuracy", f"{acc * 100:.1f}%", f"95% CI {lo * 100:.0f}–{hi * 100:.0f}%", delta_color="off")
-    m[1].metric("n items", rep["n"])
-    if r["kind"] == "multi":
-        m[2].metric("Macro-F1", _f(rep["macro_f1"]), f"CI {_f(rep['macro_f1_ci'][0], 2)}–{_f(rep['macro_f1_ci'][1], 2)}", delta_color="off")
-        m[3].metric("Cohen's κ (vs gold)", _f(rep["kappa"]))
-    else:
-        m[2].metric("Sensitivity", f"{rep['sensitivity'] * 100:.1f}%", f"CI {rep['sens_ci'][0] * 100:.0f}–{rep['sens_ci'][1] * 100:.0f}%", delta_color="off")
-        m[3].metric("Specificity", f"{rep['specificity'] * 100:.1f}%", f"CI {rep['spec_ci'][0] * 100:.0f}–{rep['spec_ci'][1] * 100:.0f}%", delta_color="off")
-    status = ("✅ lower 95% bound ≥ 90%" if lo >= TARGET else "◑ point estimate ≥ 90% but lower bound < 90% — sample too small/uncertain"
-              if acc >= TARGET else "❌ below the 90% target")
-    _box("info" if acc >= TARGET else "danger", f"<strong>Target check:</strong> {status}")
-    if task.startswith("Crisis"):
-        st.caption("For a safety screen, sensitivity (missed cases) matters more than accuracy. A rule list cannot cover implicit ideation; "
-                   "the app must never present 'no flag' as 'no risk'.")
-    if r["kind"] == "multi":
-        st.markdown("**Confusion matrix** (rows = gold, columns = predicted)")
-        st.dataframe(rep["confusion"], **STRETCH)
-        st.dataframe(rep["per_class"].round(3), hide_index=True, **STRETCH)
-    errs = [{"text": r["texts"][i], "gold": r["yt"][i], "predicted": r["yp"][i]} for i in rep["errors"]]
-    st.markdown(f"**Errors ({len(errs)})** — read these; they show which rules need work.")
-    if errs:
-        st.dataframe(pd.DataFrame(errs), hide_index=True, **STRETCH)
-
-    st.divider()
-    st.markdown("### Evaluate on YOUR labelled data")
-    st.caption("CSV with columns `text` and `label`. Labels: stance → none / endorsing / critical_or_reported / self_referential / unclear; "
-               "crisis / pii → 0 or 1. Use ≥ 2 independent annotators and compute κ between them first.")
-    task2 = st.selectbox("Task for your file", ["stance", "crisis", "pii"], key="bm_task2")
-    up = st.file_uploader("Labelled CSV", type=["csv"], key="bm_up")
-    if up is not None:
-        d = pd.read_csv(up)
-        if {"text", "label"} <= set(d.columns):
-            d = d.dropna(subset=["text", "label"])
-            if task2 == "stance":
-                yp = [C.sentence_stance(t) for t in d["text"]]
-                rep2 = C.classification_report(d["label"].astype(str), yp)
-                st.metric("Accuracy", f"{rep2['accuracy'] * 100:.1f}%", f"95% CI {rep2['acc_ci'][0] * 100:.0f}–{rep2['acc_ci'][1] * 100:.0f}%", delta_color="off")
-                st.write(f"Macro-F1 {_f(rep2['macro_f1'])} · κ {_f(rep2['kappa'])} · n = {rep2['n']}")
-                st.dataframe(rep2["confusion"], **STRETCH)
-            else:
-                fn = C.detect_crisis if task2 == "crisis" else (lambda t: bool(C.detect_pii(t)))
-                rb = C.binary_report(d["label"].astype(int), [int(fn(t)) for t in d["text"]])
-                st.metric("Accuracy", f"{rb['accuracy'] * 100:.1f}%", f"95% CI {rb['acc_ci'][0] * 100:.0f}–{rb['acc_ci'][1] * 100:.0f}%", delta_color="off")
-                st.write(f"Sensitivity {_f(rb['sensitivity'])} · Specificity {_f(rb['specificity'])} · n = {rb['n']}")
-        else:
-            st.error("The file needs `text` and `label` columns.")
+    _hdr("BENCHMARK GOVERNANCE · FIXTURE TRANSPARENCY", "NLP Benchmark Governance",
+         "Why software fixtures are not a human-labelled benchmark, and how external evaluation is governed.")
+    _box("danger", "<strong>No accuracy estimate is reported from the built-in DEV/TEST fixtures.</strong> They are software regression fixtures, not an independently annotated benchmark. Development examples were authored alongside the rules and are optimistic; held-out fixtures must not be repeatedly tuned against.")
+    st.markdown("### What these examples can establish")
+    st.write("They can detect regressions in known rule behaviour after code changes. They cannot estimate prevalence, generalisation, construct validity, or real-world accuracy.")
+    st.markdown("### What they cannot establish")
+    st.markdown("- Independent human annotation or inter-annotator reliability.\n- Accuracy on real media, user stories, or Azerbaijani language use.\n- Generalisation to unseen sources, domains, dialects, or time periods.\n- Clinical risk detection or safety performance.")
+    st.markdown("### Required empirical protocol")
+    st.markdown("1. Define a documented sampling frame and unit of analysis.\n2. Obtain blind, independent human annotations using the frozen versioned codebook.\n3. Compute κ, AC1 and α with uncertainty before adjudication.\n4. Adjudicate disagreements and preserve the original labels and log.\n5. Lock a source-level external test set and evaluate the rule-based engine once.\n6. Report the sample, language, sources, label distribution, reliability, confidence intervals and limitations.")
+    st.info("The Validation & Governance Studio contains the codebook, annotation pipeline, immutable test registry, and one-time rule-engine evaluation. The current project has no independent Azerbaijani stigma/crisis gold-standard corpus registered.")
+    st.markdown("### Software regression checks")
+    st.caption("Regression checks are engineering tests only. A passing result is not a benchmark score.")
+    if st.button("Run deterministic software regression checks", key="run_v9_regression"):
+        test_df = run_engine_regression_tests()
+        passed = int(test_df["passed"].sum()); total = len(test_df)
+        c1,c2,c3 = st.columns(3)
+        c1.metric("Checks passed", f"{passed}/{total}")
+        c2.metric("Checks failed", total-passed)
+        c3.metric("Scientific status", "Not validated")
+        st.dataframe(test_df, hide_index=True, use_container_width=True)
+        st.warning("These examples are hand-authored regression fixtures. Do not publish their pass rate as accuracy, precision, recall, or F1.")
 
 
 # =============================================================================
@@ -2605,41 +2552,6 @@ def crossref_check(doi: str, expected: str) -> Dict[str, Any]:
         return {"ok": False, "error": str(exc)[:120]}
 
 
-def render_evidence_v4() -> None:
-    _hdr("INTERNATIONAL SURVEY & TRIAL EVIDENCE", "Evidence Hub v4",
-         "Each entry carries a verification status. Effect sizes are only shown when they were checked against the source.")
-    _box("info", "Statuses: <strong>VERIFIED</strong> = bibliographic record and quoted numbers checked against the source on the date shown. "
-                 "<strong>UNVERIFIED</strong> = recalled from the literature; run the Crossref check (needs internet) and read the paper before citing.")
-    q = st.text_input("Filter", placeholder="stigma, invariance, media…")
-    for e in EVIDENCE_V4:
-        blob = (e["ref"] + e["findings"] + e["design"]).lower()
-        if q and q.lower() not in blob:
-            continue
-        color = "#5C8581" if e["status"].startswith("VERIFIED") else "#D6A56C"
-        st.markdown(
-            f'<div class="card-teal"><span class="tag-teal">{e["id"]}</span>'
-            f'<span style="background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:600;">{e["status"]}</span>'
-            f'<p style="margin-top:.6rem;"><strong>{e["ref"]}</strong></p>'
-            f'<div style="color:#777;font-size:.82rem;">{e["design"]}</div>'
-            f'<p style="margin-top:.5rem;">{e["findings"]}</p>'
-            f'<a href="https://doi.org/{e["doi"]}" target="_blank" rel="noopener noreferrer">doi:{e["doi"]}</a></div>',
-            unsafe_allow_html=True)
-        if st.button("Verify DOI via Crossref", key=f"cr_{e['id']}"):
-            res = crossref_check(e["doi"], e["ref"])
-            if res["ok"]:
-                st.success(f"Crossref: “{res['title']}” · {res['journal']} · {res['year']} · title similarity {res['similarity']}")
-            else:
-                st.warning(f"Could not reach Crossref ({res['error']}). Check the DOI manually.")
-    st.divider()
-    st.markdown("### Pooled-effect reference (E1, verified) — for power planning")
-    ref = pd.DataFrame([("Knowledge", 0.66, 0.43, 0.89), ("Attitudes", 0.38, 0.20, 0.56), ("Behaviours", 0.29, 0.13, 0.45),
-                        ("General stigma", 0.20, 0.06, 0.34), ("Help-seeking attitudes", 0.18, 0.09, 0.28),
-                        ("Help-seeking intentions", 0.14, 0.07, 0.21)], columns=["Outcome", "SMD", "lo", "hi"])
-    fig = go.Figure(go.Scatter(x=ref["SMD"], y=ref["Outcome"], mode="markers",
-                               error_x=dict(type="data", symmetric=False, array=ref["hi"] - ref["SMD"], arrayminus=ref["SMD"] - ref["lo"])))
-    fig.update_layout(height=320, xaxis_title="Hedges g (95% CI)", margin=dict(l=10, r=10, t=10, b=10), yaxis=dict(autorange="reversed"))
-    st.plotly_chart(fig, **STRETCH)
-    st.caption("Plan around the LOWER bounds, not the point estimates: pooled published effects are optimistic (publication bias, short follow-up).")
 
 
 # =============================================================================
@@ -2712,305 +2624,57 @@ def render_survey_design() -> None:
 # 5.0 VALIDATION STUDIO — HUMAN ANNOTATION, HOLDOUT NLP, EXPERIMENTAL EVIDENCE
 # =============================================================================
 
-STANCE_LABELS = ["none", "endorsing", "critical_or_reported", "self_referential", "unclear"]
 
 
-def _nominal_cohens_kappa(a: pd.Series, b: pd.Series) -> Tuple[float, float, int]:
-    z = pd.DataFrame({"a": a, "b": b}).dropna()
-    if len(z) == 0:
-        return float("nan"), float("nan"), 0
-    aa, bb = z["a"].astype(str), z["b"].astype(str)
-    po = float((aa == bb).mean())
-    cats = sorted(set(aa) | set(bb))
-    pa = aa.value_counts(normalize=True)
-    pb = bb.value_counts(normalize=True)
-    pe = sum(float(pa.get(c, 0)) * float(pb.get(c, 0)) for c in cats)
-    k = (po - pe) / (1 - pe) if pe < 1 else float("nan")
-    return po, k, len(z)
 
 
-def _validation_metrics(y_true, y_pred) -> Dict[str, Any]:
-    yt, yp = np.asarray(y_true).astype(str), np.asarray(y_pred).astype(str)
-    n = len(yt)
-    correct = int(np.sum(yt == yp))
-    lo, hi = wilson_ci(correct, n)
-    labels = sorted(set(yt) | set(yp))
-    pr, rc, f1, sup = precision_recall_fscore_support(yt, yp, labels=labels, zero_division=0)
-    per = pd.DataFrame({"class": labels, "precision": pr, "recall": rc, "f1": f1, "support": sup})
-    cm = confusion_matrix(yt, yp, labels=labels)
-    return {
-        "n": n, "accuracy": float(accuracy_score(yt, yp)) if n else float("nan"),
-        "accuracy_ci": (lo, hi),
-        "balanced_accuracy": float(balanced_accuracy_score(yt, yp)) if n else float("nan"),
-        "macro_f1": float(f1_score(yt, yp, average="macro", zero_division=0)) if n else float("nan"),
-        "weighted_f1": float(f1_score(yt, yp, average="weighted", zero_division=0)) if n else float("nan"),
-        "kappa": _kappa(yt, yp), "per_class": per,
-        "confusion": pd.DataFrame(cm, index=labels, columns=labels),
-        "errors": np.flatnonzero(yt != yp).tolist(),
-    }
 
-
-def _make_stance_pipeline():
-    # Word + character n-grams provide a transparent multilingual baseline.
-    features = FeatureUnion([
-        ("word", TfidfVectorizer(ngram_range=(1, 2), min_df=1, sublinear_tf=True,
-                                 strip_accents="unicode", max_features=120000)),
-        ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=1,
-                                 sublinear_tf=True, max_features=180000)),
-    ])
-    return Pipeline([("features", features), ("classifier", LinearSVC(class_weight="balanced", C=1.0))])
 
 
 def _split_human_data(df: pd.DataFrame, seed: int = 42):
+    """Leakage-aware split. Never silently fall back to random rows when sources exist."""
+    if not {"label"}.issubset(df.columns):
+        raise ValueError("A label column is required.")
     y = df["label"].astype(str)
-    if "source_id" in df.columns and df["source_id"].nunique() >= 5:
-        splitter = GroupShuffleSplit(n_splits=30, test_size=0.20, random_state=seed)
+    if "source_id" in df.columns:
+        groups = df["source_id"].astype("string").str.strip()
+        if groups.isna().any() or (groups == "").any():
+            raise ValueError("source_id is present but contains missing values. Repair provenance before splitting.")
+        n_sources = groups.nunique()
+        if n_sources < 5:
+            raise ValueError(
+                f"Only {n_sources} unique sources are available. A source-independent holdout is not defensible; "
+                "the app will not fall back to a random row split. Collect more independent sources."
+            )
+        splitter = GroupShuffleSplit(n_splits=100, test_size=0.20, random_state=seed)
         best = None
-        for tr, te in splitter.split(df, y, groups=df["source_id"].astype(str)):
+        for tr, te in splitter.split(df, y, groups=groups):
             if len(set(y.iloc[tr])) >= 2 and set(y.iloc[te]).issubset(set(y.iloc[tr])) and len(set(y.iloc[te])) >= 2:
                 best = (tr, te)
                 break
-        if best is not None:
-            return best, "grouped by source_id (source-level holdout)"
-        raise ValueError("Could not create a source-independent split containing at least two test classes. Add more sources or review label distribution.")
+        if best is None:
+            raise ValueError("Could not create a source-independent split with adequate label coverage. Add sources or revise the sampling plan.")
+        return best, "grouped by source_id (source-level holdout)"
     counts = y.value_counts()
     if counts.min() < 2:
         raise ValueError("Each class needs at least two labelled examples for a stratified holdout.")
     tr, te = train_test_split(np.arange(len(df)), test_size=0.20, random_state=seed, stratify=y)
-    return (tr, te), "stratified random holdout (not source-independent)"
+    return (tr, te), "stratified row holdout (NOT source-independent; exploratory only)"
 
 
-def _audit_human_dataset(df: pd.DataFrame) -> Dict[str, Any]:
-    clean = df.dropna(subset=["text", "label"]).copy()
-    clean["text"] = clean["text"].astype(str).str.strip()
-    clean["label"] = clean["label"].astype(str).str.strip()
-    clean = clean[(clean.text != "") & (clean.label != "")]
-    # Normalized duplicates can leak across a random split and inflate scores.
-    norm_text = clean.text.str.lower().str.replace(r"\s+", " ", regex=True).str.strip()
-    duplicates = int(norm_text.duplicated().sum())
-    conflicting = int(clean.assign(_norm=norm_text).groupby("_norm")["label"].nunique().gt(1).sum())
-    label_counts = clean.label.value_counts()
-    return {"clean": clean, "n": len(clean), "duplicates": duplicates, "conflicting_duplicate_groups": conflicting,
-            "labels": label_counts, "classes": int(clean.label.nunique()),
-            "source_count": int(clean.source_id.nunique()) if "source_id" in clean else None,
-            "short_texts": int((clean.text.str.len() < 20).sum())}
 
 
-def render_validation_studio() -> None:
-    _hdr("REPRODUCIBILITY · HUMAN GOLD STANDARD · EXTERNAL TESTING",
-         "Validation Studio",
-         "A workflow for independent annotation, leakage-aware model evaluation, and audience-effect evidence.")
-    _box("danger", "<strong>Scientific integrity rule:</strong> this app cannot manufacture 90% validity. A result counts only when labels are independently human-annotated, the test set is untouched during development, and the uncertainty interval is reported. Never upload identifiable or clinical case text.")
-
-    tab1, tab2, tab3 = st.tabs(["Human annotation & NLP", "External validation", "Media-effects study"])
-
-    with tab1:
-        st.markdown("### 1. Upload a human-annotated corpus")
-        st.write("CSV required columns: `text`, `label`. Recommended: `coder1`, `coder2`, `source_id`, `language`, `date`, `outlet`. Labels for stance: " + ", ".join(STANCE_LABELS) + ".")
-        st.caption("Use real media texts collected under a documented sampling protocol. Remove names, contact details, and other identifying information before upload.")
-        up = st.file_uploader("Human-labelled training/evaluation CSV", type=["csv"], key="vs_human_csv")
-        if up is not None:
-            try:
-                raw = up.getvalue()
-                df = pd.read_csv(io.BytesIO(raw))
-                if not {"text", "label"}.issubset(df.columns):
-                    st.error("CSV must contain text and label columns.")
-                else:
-                    audit = _audit_human_dataset(df)
-                    clean = audit["clean"]
-                    c1, c2, c3, c4 = st.columns(4)
-                    c1.metric("Usable rows", audit["n"])
-                    c2.metric("Label classes", audit["classes"])
-                    c3.metric("Exact duplicate texts", audit["duplicates"])
-                    c4.metric("Unique sources", audit["source_count"] if audit["source_count"] is not None else "Not supplied")
-                    st.dataframe(audit["labels"].rename("n").to_frame(), **STRETCH)
-                    if audit["duplicates"]:
-                        st.warning(f"{audit['duplicates']} duplicate text rows detected ({audit['conflicting_duplicate_groups']} groups with conflicting labels). Resolve duplicates before model fitting; duplicate content across splits inflates performance.")
-                    invalid_labels = sorted(set(clean.label.astype(str)) - set(STANCE_LABELS))
-                    if invalid_labels:
-                        st.error(f"This supervised workflow expects stance labels only: {', '.join(STANCE_LABELS)}. Unexpected labels: {', '.join(invalid_labels)}")
-                    if "coder1" in clean.columns and "coder2" in clean.columns:
-                        po, kap, nrat = _nominal_cohens_kappa(clean["coder1"], clean["coder2"])
-                        a, b, c = st.columns(3)
-                        a.metric("Inter-coder exact agreement", f"{po:.1%}")
-                        b.metric("Cohen's κ", f"{kap:.3f}" if np.isfinite(kap) else "Not estimable")
-                        c.metric("Paired ratings", nrat)
-                        if not np.isfinite(kap) or kap < 0.70:
-                            st.warning("Annotator agreement is below the project's provisional κ ≥ .70 review threshold. Refine the codebook, retrain annotators, and adjudicate disagreements before treating labels as gold.")
-                        else:
-                            st.success("Annotator agreement meets the provisional κ ≥ .70 threshold. This alone does not establish construct validity.")
-                    else:
-                        st.info("No coder1/coder2 columns found. Add both columns to quantify independent human agreement. Do not treat an AI-generated label as an independent coder.")
-
-                    st.markdown("### 2. Leakage-aware supervised model")
-                    if not HAS_SKLEARN:
-                        st.error("scikit-learn is required: pip install scikit-learn")
-                    elif audit["duplicates"] > 0:
-                        st.error("Model training is blocked until duplicate texts are resolved. Keep only one occurrence per text or document a valid grouped design.")
-                    elif invalid_labels:
-                        st.error("Correct the label values before training.")
-                    elif audit["n"] < 100 or audit["classes"] < 2:
-                        st.warning("For a preliminary model, provide at least 100 usable examples and at least two classes. This is a technical minimum, not a recommended publishable sample size.")
-                    elif st.button("Train and evaluate on untouched holdout", key="vs_train"):
-                        try:
-                            (tr, te), split_desc = _split_human_data(clean)
-                            model = _make_stance_pipeline()
-                            model.fit(clean.iloc[tr]["text"].astype(str), clean.iloc[tr]["label"].astype(str))
-                            pred = model.predict(clean.iloc[te]["text"].astype(str))
-                            gold = clean.iloc[te]["label"].astype(str).to_numpy()
-                            metrics = _validation_metrics(gold, pred)
-                            # Keep fitted object for a separate, later external dataset.
-                            st.session_state["vs_stance_model"] = model
-                            st.session_state["vs_model_labels"] = sorted(clean.label.unique().tolist())
-                            st.session_state["vs_model_split"] = split_desc
-                            st.session_state["vs_model_metrics"] = metrics
-                            st.session_state["vs_model_errors"] = pd.DataFrame({"text": clean.iloc[te]["text"].to_numpy(), "gold": gold, "predicted": pred})
-                            st.session_state["vs_model_train_n"] = len(tr)
-                            st.session_state["vs_model_test_n"] = len(te)
-                            st.session_state["vs_model_data_hash"] = hashlib.sha256(clean.to_csv(index=False).encode("utf-8")).hexdigest()
-                        except Exception as exc:
-                            st.error(f"Training/evaluation could not be completed: {exc}")
-                    if "vs_model_metrics" in st.session_state:
-                        m = st.session_state["vs_model_metrics"]
-                        c = st.columns(4)
-                        c[0].metric("Holdout accuracy", f"{m['accuracy']:.1%}", f"95% CI {m['accuracy_ci'][0]:.1%}–{m['accuracy_ci'][1]:.1%}")
-                        c[1].metric("Macro-F1", f"{m['macro_f1']:.3f}")
-                        c[2].metric("Balanced accuracy", f"{m['balanced_accuracy']:.3f}")
-                        c[3].metric("Cohen's κ vs adjudicated label", f"{m['kappa']:.3f}" if np.isfinite(m['kappa']) else "—")
-                        st.caption(f"Split: {st.session_state.get('vs_model_split')} · Train n={st.session_state.get('vs_model_train_n')} · Holdout n={st.session_state.get('vs_model_test_n')}")
-                        if m["accuracy_ci"][0] >= 0.90:
-                            st.success("The holdout accuracy's lower 95% Wilson bound is at least 90% on this dataset. This is dataset-specific evidence, not proof of cross-domain or cross-language validity.")
-                        elif m["accuracy"] >= 0.90:
-                            st.warning("Point accuracy is at least 90%, but the lower 95% confidence bound is below 90%. The sample is too small or uncertain to support a ≥90% claim.")
-                        else:
-                            st.warning("The untouched holdout does not meet the 90% point target. Inspect class-level results and error cases; do not tune on this holdout and then continue calling it a test set.")
-                        st.markdown("**Per-class metrics**")
-                        st.dataframe(m["per_class"].round(3), hide_index=True, **STRETCH)
-                        st.markdown("**Confusion matrix** (rows = human label; columns = model prediction)")
-                        st.dataframe(m["confusion"], **STRETCH)
-                        with st.expander("Inspect holdout errors"):
-                            st.dataframe(st.session_state["vs_model_errors"].query("gold != predicted"), hide_index=True, **STRETCH)
-                        payload = {"split": st.session_state.get("vs_model_split"), "train_n": st.session_state.get("vs_model_train_n"),
-                                   "test_n": st.session_state.get("vs_model_test_n"), "accuracy": m["accuracy"],
-                                   "accuracy_ci_95": m["accuracy_ci"], "macro_f1": m["macro_f1"],
-                                   "balanced_accuracy": m["balanced_accuracy"], "kappa": m["kappa"],
-                                   "dataset_sha256": st.session_state.get("vs_model_data_hash"),
-                                   "note": "Human-labelled dataset required; test split must remain untouched."}
-                        st.download_button("Download validation report (JSON)", json.dumps(payload, indent=2, ensure_ascii=False),
-                                           file_name="neurometric_validation_report.json", mime="application/json")
-            except Exception as exc:
-                st.error(f"Could not read the CSV: {exc}")
-
-    with tab2:
-        st.markdown("### 3. External validation on a separate corpus")
-        st.write("After training, upload a second dataset collected from different sources, dates, or a different language. It must not have been used for rule design, training, model selection, or threshold selection.")
-        ext = st.file_uploader("Independent external validation CSV (text, label)", type=["csv"], key="vs_external_csv")
-        if ext is not None:
-            model = st.session_state.get("vs_stance_model")
-            if model is None:
-                st.info("Train a model in the first tab before evaluating an external corpus.")
-            else:
-                try:
-                    edf = pd.read_csv(io.BytesIO(ext.getvalue())).dropna(subset=["text", "label"])
-                    if not {"text", "label"}.issubset(edf.columns):
-                        st.error("External CSV must contain text and label columns.")
-                    else:
-                        ep = model.predict(edf.text.astype(str))
-                        em = _validation_metrics(edf.label.astype(str), ep)
-                        x1, x2, x3, x4 = st.columns(4)
-                        x1.metric("External accuracy", f"{em['accuracy']:.1%}", f"95% CI {em['accuracy_ci'][0]:.1%}–{em['accuracy_ci'][1]:.1%}")
-                        x2.metric("Macro-F1", f"{em['macro_f1']:.3f}")
-                        x3.metric("Balanced accuracy", f"{em['balanced_accuracy']:.3f}")
-                        x4.metric("Cohen's κ", f"{em['kappa']:.3f}" if np.isfinite(em['kappa']) else "—")
-                        st.dataframe(em["per_class"].round(3), hide_index=True, **STRETCH)
-                        st.dataframe(em["confusion"], **STRETCH)
-                        if em["accuracy_ci"][0] < 0.90:
-                            st.warning("External performance does not establish a ≥90% claim. Domain shift is present or the evidence is insufficient.")
-                        else:
-                            st.success("The external corpus's lower 95% Wilson bound is ≥90%. Report the corpus, language, sampling frame, date range, class distribution, and annotation reliability alongside this result.")
-                        st.download_button("Download external validation report", json.dumps({"n": em["n"], "accuracy": em["accuracy"], "accuracy_ci_95": em["accuracy_ci"], "macro_f1": em["macro_f1"], "balanced_accuracy": em["balanced_accuracy"], "kappa": em["kappa"], "external_data_sha256": hashlib.sha256(edf.to_csv(index=False).encode()).hexdigest()}, indent=2), file_name="neurometric_external_validation.json", mime="application/json")
-                except Exception as exc:
-                    st.error(f"External validation failed: {exc}")
-
-    with tab3:
-        st.markdown("### 4. Empirical audience-effects analysis")
-        st.write("For a causal claim about media exposure, use a preregistered randomized experiment with a control condition, baseline and post-exposure measures, validated stigma/help-seeking instruments, and ethics approval. This calculator analyses participant-level data; it does not create evidence from synthetic records.")
-        exp = st.file_uploader("Experiment CSV", type=["csv"], key="vs_experiment_csv")
-        if exp is not None:
-            try:
-                ed = pd.read_csv(io.BytesIO(exp.getvalue()))
-                required = {"condition", "stigma_pre", "stigma_post", "helpseek_pre", "helpseek_post"}
-                if not required.issubset(ed.columns):
-                    st.error("Required columns: condition, stigma_pre, stigma_post, helpseek_pre, helpseek_post. One row per participant.")
-                else:
-                    conds = sorted(ed.condition.dropna().astype(str).unique())
-                    if len(conds) != 2:
-                        st.error("Provide exactly two conditions (e.g. control and constructive).")
-                    else:
-                        outcome = st.selectbox("Primary outcome", ["stigma", "helpseek"], key="vs_exp_outcome")
-                        pre, post = f"{outcome}_pre", f"{outcome}_post"
-                        e2 = ed.dropna(subset=["condition", pre, post]).copy()
-                        e2["change"] = pd.to_numeric(e2[post], errors="coerce") - pd.to_numeric(e2[pre], errors="coerce")
-                        e2 = e2.dropna(subset=["change"])
-                        # Compare change scores; inferential interpretation depends on actual random assignment and design assumptions.
-                        g1 = e2.loc[e2.condition.astype(str) == conds[1], "change"]
-                        g0 = e2.loc[e2.condition.astype(str) == conds[0], "change"]
-                        rr = compare_groups(g1, g0)
-                        treat = (e2.condition.astype(str) == conds[1]).astype(int).to_numpy()
-                        anc = ancova_hc3(e2[post].to_numpy(), e2[pre].to_numpy(), treat)
-                        st.caption(f"Contrast: {conds[1]} minus {conds[0]} · N={len(e2)} · positive change means an increase in the selected score.")
-                        a, b, c, d = st.columns(4)
-                        a.metric(f"Mean change · {conds[1]}", f"{g1.mean():.3f}" if len(g1) else "—")
-                        b.metric(f"Mean change · {conds[0]}", f"{g0.mean():.3f}" if len(g0) else "—")
-                        c.metric("Hedges' g", f"{rr.get('g', float('nan')):.3f}" if rr.get("g") is not None else "—")
-                        d.metric("Welch p-value", f"{rr.get('welch_p', float('nan')):.4f}" if rr.get("welch_p") is not None else "—")
-                        if rr.get("boot_ci"):
-                            st.write(f"Bootstrap 95% CI for Hedges' g: {rr['boot_ci'][0]:.3f} to {rr['boot_ci'][1]:.3f}")
-                        if anc.get("available"):
-                            st.markdown("**Baseline-adjusted ANCOVA (HC3 robust SE)**")
-                            aa, ab, ac = st.columns(3)
-                            aa.metric("Adjusted mean difference", f"{anc['adj_diff']:.3f}")
-                            ab.metric("95% CI", f"{anc['ci'][0]:.3f} to {anc['ci'][1]:.3f}")
-                            ac.metric("ANCOVA p-value", f"{anc['p']:.4f}" if anc.get("p") is not None else "—")
-                        st.warning("Do not interpret this as causal unless condition assignment was randomized, the protocol was preregistered, attrition and exclusions are reported, and the outcome scale is valid for this population. The ANCOVA estimates a baseline-adjusted group difference; it does not repair a non-randomized design.")
-                        st.download_button("Download experiment analysis", json.dumps({"outcome": outcome, "condition_1": conds[1], "condition_0": conds[0], "n_total": len(e2), "mean_change_1": float(g1.mean()) if len(g1) else None, "mean_change_0": float(g0.mean()) if len(g0) else None, "hedges_g": rr.get("g"), "g_ci_95": rr.get("boot_ci"), "welch_p": rr.get("welch_p"), "ancova_hc3": anc, "design_claim": "causal only if genuinely randomized and assumptions are met"}, indent=2), file_name="neurometric_experiment_analysis.json", mime="application/json")
-            except Exception as exc:
-                st.error(f"Experiment data could not be analysed: {exc}")
-
-    st.divider()
-    st.markdown("### Research foundations")
-    st.markdown("""
-    - Baes et al. (2026), *Automatic Evaluation of Mental Health Stigma in Online Communication* — theory-grounded stigma taxonomy and benchmark: https://scispace.com/papers/automatic-evaluation-of-mental-health-stigma-in-online-3wttx1jfb122
-    - Jilka et al. (2022), *Identifying schizophrenia stigma on Twitter* — service-user-informed annotation and holdout model evaluation: https://scispace.com/papers/identifying-schizophrenia-stigma-on-twitter-a-proof-of-3kps1kdr
-    - Goddard & Gillespie (2025), *RAMP: high-validity text classifiers* — iterative integration of manual coding, classifier development, and construct evaluation: https://scispace.com/papers/the-repeated-adjustment-of-measurement-protocols-method-for-bd90cz5u21fl
-    - Low et al. (2025), *Text Psychometrics* — content and criterion validity for NLP measures of psychological constructs: https://scispace.com/papers/text-psychometrics-assessing-psychological-constructs-in-r5m7lr6dd1l2
-    - Goodwin & Behan (2023), *Media content and help-seeking: systematic review* — evidence base and remaining heterogeneity: https://scispace.com/papers/does-media-content-have-an-impact-on-help-seeking-behaviors-1rl5o4ff
-    - Zhou et al. (2019), *Cross-cultural measurement invariance* — invariance as a prerequisite for group comparisons: https://scispace.com/papers/cross-cultural-measurement-invariance-of-scales-assessing-214d3ouc2g
-    """)
-
-    st.divider()
-    st.markdown("### Preregistered quality gates")
-    st.markdown("""
-    - **Construct definition:** define stigma subtypes in a theory-based codebook; distinguish stigma, negative sentiment, toxicity, and reporting/quotation.
-    - **Human gold standard:** at least two independent annotators; report agreement and adjudication; target κ/α ≥ .70 as a provisional project gate, not a universal law.
-    - **Sampling:** document source, date, language, inclusion/exclusion rules, and sampling frame; avoid convenience-only corpora when claiming population generality.
-    - **Leakage prevention:** split by source/account/article when possible; deduplicate before splitting; do not tune on the final test set.
-    - **Metrics:** accuracy, balanced accuracy, macro-F1, per-class precision/recall/F1, confusion matrix, and 95% uncertainty intervals. For safety flags, sensitivity and false negatives require separate review.
-    - **External validity:** test on a genuinely separate corpus and report domain/language-specific performance; one 90% figure is not universal validity.
-    - **Cross-cultural claims:** translate/adapt instruments and test configural, metric, and scalar invariance before comparing latent means.
-    - **Audience effects:** use validated outcome scales, random assignment, an appropriate control, preregistration, power analysis, ethics approval, and transparent attrition reporting.
-    """)
 
 
 def register(routes: Dict[str, Any], sections: List[str]) -> None:
     """Replace sections 08/09 and append two new sections; returns nothing, mutates both arguments."""
     for i, s in enumerate(sections):
         if s.startswith("08"):
-            routes[s] = render_evidence_v4
+            routes[s] = render_evidence_master_hub
         if s.startswith("09"):
             routes[s] = render_research_lab_v4
     for name, fn in (("14 · NLP Benchmark", render_benchmark), ("15 · Survey Design", render_survey_design),
-                    ("16 · Validation Studio", render_validation_studio)):
+                    ("16 · Validation & Governance", render_research_grade_validation)):
         if name not in sections:
             sections.append(name)
         routes[name] = fn
@@ -3130,10 +2794,10 @@ def render_home() -> None:
         <div class="hero">
             <div class="hero-kicker">GLOBAL · MENTAL HEALTH · STORYTELLING · RESEARCH</div>
             <div class="hero-title">What remains<br>unheard?</div>
-            <p class="hero-sub">
-                Mental health is not only a medical issue. It is also a human story —
-                of silence, fear, hope, and the courage to speak.
+            <p class="hero-sub" style="max-width:900px;font-family:'Instrument Serif',Georgia,serif;font-size:1.55rem;line-height:1.45;color:#14243A;font-style:italic;">
+                “Perhaps the deepest injustice is not that a person is misunderstood, but that the world mistakes its own inability to understand them for the truth about who they are.”
             </p>
+            <p style="color:#5C8581;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;margin-top:1rem;">A research principle · The Neurometric Gaze</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -3161,7 +2825,7 @@ def render_home() -> None:
                       args=(target,), **STRETCH)
 
     st.divider()
-    st.markdown("### Version 7.1 — methodological changes")
+    st.markdown("### Version 9.1 — methodological changes")
     st.markdown("""
     - Crisis/distress is a separate theme and safety signal, never automatically classified as stigma.
     - Crisis text suppresses lexical sentiment scoring instead of forcing a misleading positive/negative score.
@@ -3352,7 +3016,7 @@ def _v6_sentence_classify(sentence: str) -> Dict[str, Any]:
     }
 
 
-def analyze_story_text(text: str) -> Dict[str, Any]:
+def _analyze_story_text_v6(text: str) -> Dict[str, Any]:
     """Transparent exploratory analysis. Crisis, stigma, stance and tone are separate constructs."""
     raw = str(text or "").strip()
     spans = _sentence_spans(raw)
@@ -3492,7 +3156,7 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     }
 
 
-def run_engine_regression_tests() -> pd.DataFrame:
+def run_engine_regression_tests_legacy() -> pd.DataFrame:
     """Small hand-written software regression suite; never report as empirical accuracy."""
     positive = [
         "I want to die.", "I want to end my life.", "I am going to kill myself.",
@@ -3655,8 +3319,8 @@ def _v71_sentence_classify(sentence: str) -> Dict[str, Any]:
 # Replace the earlier classifier at runtime before the story module is rendered.
 _v6_sentence_classify = _v71_sentence_classify
 
-_base_analyze_story_text_v71 = analyze_story_text
-def analyze_story_text(text: str) -> Dict[str, Any]:
+_base_analyze_story_text_v71 = _analyze_story_text_v6
+def _analyze_story_text_v71(text: str) -> Dict[str, Any]:
     """V7.1 context-aware heuristic; discourse-level reversal scan is conservative."""
     result = _base_analyze_story_text_v71(text)
     sentences = [x[2] for x in _sentence_spans(str(text or ""))]
@@ -3816,7 +3480,7 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     return result
 
 # =============================================================================
-# V7.2 CONTEXT / NEGATION / ATTRIBUTION REWORK
+# V9.1 CONTEXT / NEGATION / ATTRIBUTION REWORK
 # =============================================================================
 # Transparent deterministic heuristics. These rules are not a clinical risk
 # assessment and are not a substitute for human annotation.
@@ -3914,7 +3578,7 @@ def assess_crisis(text: str) -> Dict[str, Any]:
                 level, source_type = "possible", "unspecified subject"
             matches.append({"phrase": phrase, "level": level, "context": sentence[:300],
                             "quoted_or_reported": reported, "source_type": source_type,
-                            "negated": False, "rule_id": "CRISIS_CONTEXT_V8_01",
+                            "negated": False, "rule_id": "CRISIS_CONTEXT_V9_01",
                             "lexicon_version": CRISIS_RULESET_VERSION})
     order = {"first_person": 3, "possible": 2, "informational": 1}
     level = max((m["level"] for m in matches), key=lambda x: order[x]) if matches else "none"
@@ -3944,8 +3608,23 @@ V72_ANTI_RX = re.compile(
 V72_NEGATION_PREFIX_RX = re.compile(r"\b(?:not|never|no longer|isn't|is not|wasn't|was not|am not)\s+$", re.I)
 
 
+V9_ENACTED_STIGMA_RX = re.compile(
+    r"\b(?:excluded|isolated|mocked|ridiculed|insulted|bullied|harassed|humiliated|"
+    r"denied (?:me |them |him |her )?(?:access|service|treatment|a job|employment)|"
+    r"refus(?:e|es|ed|ing).{0,45}(?:access|service|treatment)|"
+    r"fired me|dismissed me|called me (?:weak|crazy|dangerous|lazy)|"
+    r"treated me as (?:dangerous|less than|a burden)|"
+    r"işdən çıxar|işə götürm|xidmətdən imtina|müalicədən imtina|girişə icazə vermə|"
+    r"lağa qoy|təhqir et|kənarlaşdır|ayrı-seçkilik|diskriminasiya et)\b", re.I)
+V9_CRITIQUE_RX = re.compile(
+    r"\b(?:harmful|damaging|false|misleading|dehumanising|dehumanizing)\s+(?:stereotype|myth|assumption|claim)\b|"
+    r"\b(?:stereotype|myth|assumption|claim)\b.{0,100}\b(?:harmful|damaging|false|misleading|dehumanising|dehumanizing)\b|"
+    r"\b(?:challenge|challenging|challenged|criticise|criticize|criticising|criticizing|reject|rejected|debunk|debunked|counter)\w*.{0,90}\b(?:stigma|stereotype|myth|dangerousness|discrimination)\b", re.I)
+
+
 def _v72_sentence_classify(sentence: str) -> Dict[str, Any]:
     f = fold(sentence)
+    enacted_incident = bool(V9_ENACTED_STIGMA_RX.search(sentence))
     phrases = []
     for rx in (STIGMA_GENERIC_RX, STIGMA_SELF_RX):
         for m in rx.finditer(f):
@@ -3960,6 +3639,8 @@ def _v72_sentence_classify(sentence: str) -> Dict[str, Any]:
             phrases.append(m.group(0))
     if re.search(r"\bsign\s+of\s+weakness\b", f) and not re.search(r"\bnot\s+(?:a\s+)?(?:sign\s+of\s+)?weakness\b", f):
         phrases.append("sign of weakness")
+    if enacted_incident:
+        phrases.append("enacted discrimination / exclusion")
     phrases = sorted(set(phrases), key=len, reverse=True)
     compact = []
     for phrase in phrases:
@@ -3973,7 +3654,9 @@ def _v72_sentence_classify(sentence: str) -> Dict[str, Any]:
         r".{0,120}\b(?:said|says|told|claimed|believed|thought|called|suggested|argued|wrote|used\s+to\s+say)\b|"
         r"\b(?:she|he|they|my\s+\w+)\s+said\s*:", sentence, re.I))
     past_belief = bool(V71_PAST_BELIEF_RX.search(sentence))
-    explicit_rejection = bool(V72_NEGATED_STIGMA_RX.search(sentence)) or bool(V72_SILENCE_CRITIQUE_RX.search(sentence))
+    explicit_rejection = (bool(V72_NEGATED_STIGMA_RX.search(sentence)) or
+                          bool(V72_SILENCE_CRITIQUE_RX.search(sentence)) or
+                          bool(V9_CRITIQUE_RX.search(sentence)))
     current_self = bool(V71_SELF_BELIEF_RX.search(sentence)) and not explicit_rejection
     endorsement = bool(V6_ENDORSE_RX.search(sentence))
 
@@ -3983,9 +3666,12 @@ def _v72_sentence_classify(sentence: str) -> Dict[str, Any]:
     elif past_belief and phrases:
         label, temporal = "past_self_stigma_belief", "past belief"
         reason = "first-person past belief; current endorsement is not inferred"
+    elif enacted_incident and phrases:
+        label, temporal = "reported_stigma", "reported enacted incident"
+        reason = "a concrete discriminatory act or exclusion is described; narrator endorsement is not inferred"
     elif reporting and phrases:
-        label, temporal = "reported_stigma", "reported / attributed"
-        reason = "stigma expression is attributed to another speaker; narrator endorsement is not inferred"
+        label, temporal = "stigma_mentioned_context_unclear", "reported / attributed; stance unresolved"
+        reason = "a stereotype is attributed or quoted, but no concrete enacted incident or clear narrator stance is established"
     elif endorsement and phrases:
         label, temporal = "potentially_endorsing_stigma", "current / unspecified"
         reason = "generalising stigma proposition; human review required"
@@ -4017,7 +3703,7 @@ def _v72_sentence_classify(sentence: str) -> Dict[str, Any]:
 
 _v6_sentence_classify = _v72_sentence_classify
 
-_BASE_ANALYZE_V72 = analyze_story_text
+_BASE_ANALYZE_V72 = _analyze_story_text_v71
 V72_FEAR_RX = re.compile(r"\b(?:i|we)\s+(?:was|were|am|are)\s+afraid\b|\bi\s+feared\b", re.I)
 V72_FEAR_RESOLUTION_RX = re.compile(r"\b(?:i|we)\s+(?:am|are)\s+no\s+longer\s+afraid\b|\bi\s+don't\s+fear\b|\bi\s+am\s+not\s+afraid\s+anymore\b", re.I)
 V72_DISCLOSURE_CHANGE_RX = re.compile(r"\b(?:admitted|acknowledged|confessed|opened\s+up|shared\s+that)\b", re.I)
@@ -4106,13 +3792,21 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     # Reconcile lexicon theme counts with context labels: rejected/negated
     # expressions belong in anti-stigma evidence, not in a raw stigma count.
     positive_stigma_n = sum(1 for x in stigma_ev if x["stance"] in {
-        "reported_stigma", "past_self_stigma_belief", "potentially_endorsing_stigma",
-        "possible_self_stigma", "stigma_mentioned_context_unclear"})
+        "reported_stigma", "past_self_stigma_belief", "potentially_endorsing_stigma", "possible_self_stigma"})
+    unclear_stigma_n = sum(1 for x in stigma_ev if x["stance"] == "stigma_mentioned_context_unclear")
     if positive_stigma_n:
         result["themes"]["Stigma"] = positive_stigma_n
+        result["theme_evidence"]["Stigma"] = [x["context"] for x in stigma_ev if x["stance"] in {
+            "reported_stigma", "past_self_stigma_belief", "potentially_endorsing_stigma", "possible_self_stigma"}][:12]
     else:
         result["themes"].pop("Stigma", None)
         result["theme_evidence"].pop("Stigma", None)
+    if unclear_stigma_n:
+        result["themes"]["Stigma — context unclear"] = unclear_stigma_n
+        result["theme_evidence"]["Stigma — context unclear"] = [x["context"] for x in stigma_ev if x["stance"] == "stigma_mentioned_context_unclear"][:12]
+    else:
+        result["themes"].pop("Stigma — context unclear", None)
+        result["theme_evidence"].pop("Stigma — context unclear", None)
     if any(x["stance"] == "reported_stigma" for x in stigma_ev):
         result["themes"]["Reported stigma"] = sum(1 for x in stigma_ev if x["stance"] == "reported_stigma")
     else:
@@ -4123,7 +3817,17 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     rejected = labels.count("rejected_stigma")
     self_stigma = labels.count("possible_self_stigma")
     past = labels.count("past_self_stigma_belief")
-    result["stigma_present"] = bool(stigma_ev)
+    positive_stigma_labels = {"reported_stigma", "past_self_stigma_belief", "potentially_endorsing_stigma", "possible_self_stigma"}
+    unclear_stigma_labels = {"stigma_mentioned_context_unclear"}
+    if any(x in positive_stigma_labels for x in labels):
+        result["stigma_status"] = "present"
+        result["stigma_present"] = True
+    elif any(x in unclear_stigma_labels for x in labels):
+        result["stigma_status"] = "unclear"
+        result["stigma_present"] = None
+    else:
+        result["stigma_status"] = "absent"
+        result["stigma_present"] = False
     if endorsing and (rejected or reported):
         result["stigma_direction"] = "mixed cues — endorsement and critique/reporting; human review required"
         result["author_stance"] = "mixed / unresolved (heuristic)"
@@ -4139,6 +3843,9 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
     elif reported or past:
         result["stigma_direction"] = "stigma reported / historical belief; current author stance not fully established"
         result["author_stance"] = "reported / historical stigma; current stance requires context review"
+    elif any(x in unclear_stigma_labels for x in labels):
+        result["stigma_direction"] = "context unresolved — human review required"
+        result["author_stance"] = "quoted or mentioned stigma; endorsement not established"
     else:
         result["stigma_direction"] = "no explicit stigma cue detected"
         result["author_stance"] = "no clear stigma-related stance detected"
@@ -4179,13 +3886,13 @@ def analyze_story_text(text: str) -> Dict[str, Any]:
         k = row.get("stance", "unknown")
         result["stance_counts"][k] = result["stance_counts"].get(k, 0) + 1
     result["engine_version"] = APP_VERSION
-    result["method"] = "V7.2 contextual, local-negation and source-aware deterministic heuristics; not validated NLP"
+    result["method"] = "V9.1 contextual, local-negation and source-aware deterministic heuristics; not validated NLP"
     result["validation_status"] = "UNVALIDATED — independent human-labelled real-world corpus required"
     return result
 
 
 def run_engine_regression_tests() -> pd.DataFrame:
-    """Deterministic software checks for V7.2; not empirical accuracy estimates."""
+    """Deterministic software checks for V9.1; not empirical accuracy estimates."""
     rows = []
     cases = [
         ("negated crisis routed to review", "I am not suicidal right now. I am not in crisis.", lambda r: (not r["crisis"]) and r["crisis_assessment"].get("review_required", False)),
@@ -4196,6 +3903,9 @@ def run_engine_regression_tests() -> pd.DataFrame:
         ("negated stigma", "You are not crazy. You are not weak. I am not ashamed.", lambda r: not r["stigma_evidence"] and bool(r["anti_stigma_evidence"])),
         ("quoted negated stigma", "She said: 'You are not crazy. You are having a panic attack.'", lambda r: not r["stigma_evidence"] and any(x["reported_or_quoted"] for x in r["sentence_stances"])),
         ("fear reversal", "I was afraid you would think I was weak. I am not afraid anymore.", lambda r: r["belief_reversals_detected"] > 0),
+        ("reported enacted exclusion is present", "My colleagues excluded me from the project after learning about my diagnosis.", lambda r: r.get("stigma_status") == "present"),
+        ("quoted stereotype without stance remains unclear", "My uncle said people with depression are lazy.", lambda r: r.get("stigma_status") == "unclear"),
+        ("critique of stereotype is absent", "The claim that people with schizophrenia are dangerous is a harmful stereotype.", lambda r: r.get("stigma_status") == "absent"),
         ("not cured recovery", "I am not cured. I am not perfect. But I am alive.", lambda r: r["themes"].get("Hope / Recovery", 0) > 0),
         ("lecture school theme", "I was in the middle of a lecture.", lambda r: r["themes"].get("Work / School", 0) > 0),
         ("grief language", "At his funeral, I whispered a prayer beside a wound that would not close.", lambda r: r["themes"].get("Grief / Loss", 0) > 0),
@@ -4211,7 +3921,7 @@ def run_engine_regression_tests() -> pd.DataFrame:
             detail = result.get("author_stance", result.get("crisis_assessment", {}).get("level", ""))
         except Exception as exc:
             passed, detail = False, f"{type(exc).__name__}: {exc}"
-        rows.append({"test_type": "V7.2 targeted regression", "text": sample,
+        rows.append({"test_type": "V9.1 targeted regression", "text": sample,
                      "expected": name, "result": detail, "passed": passed})
     return pd.DataFrame(rows)
 
@@ -4253,13 +3963,6 @@ def render_story_builder() -> None:
         elif live_crisis["level"] == "informational":
             st.info("Informational or reported crisis-related content detected. This does not establish a current personal crisis.")
 
-    use_supervised_model = False
-    trained_stance_model = st.session_state.get("vs_stance_model")
-    if trained_stance_model is not None:
-        use_supervised_model = st.checkbox(
-            "Also show the supervised stance model trained in Validation Studio (experimental; review its external-validation status)",
-            value=False, key="story_use_supervised_model")
-
     if draft.strip():
         live = analyze_story_text(draft)
         c1, c2, c3, c4 = st.columns(4)
@@ -4267,13 +3970,6 @@ def render_story_builder() -> None:
         c2.metric("Unique words", live["n_unique"])
         c3.metric("Reading time", f"~{live['reading_seconds']}s")
         c4.metric("Tone", live["tone"])
-        if use_supervised_model:
-            model_rows = [x[2] for x in _sentence_spans(draft)]
-            if model_rows:
-                model_labels = trained_stance_model.predict(model_rows)
-                st.caption("Supervised model predictions — separate from the transparent rule-based analysis; not clinical assessments.")
-                st.dataframe(pd.DataFrame({"sentence": model_rows, "supervised_stance": model_labels}), hide_index=True, **STRETCH)
-
     col_a, col_b = st.columns(2)
     with col_a:
         if st.button("🔍 Analyze", type="primary", **STRETCH):
@@ -4281,12 +3977,6 @@ def render_story_builder() -> None:
                 st.warning("Please write at least 30 characters.")
             else:
                 story_result = analyze_story_text(draft)
-                if use_supervised_model and trained_stance_model is not None:
-                    model_rows = [x[2] for x in _sentence_spans(draft)]
-                    story_result["supervised_model_predictions"] = [
-                        {"sentence": sentence, "stance": str(label)}
-                        for sentence, label in zip(model_rows, trained_stance_model.predict(model_rows))
-                    ]
                 st.session_state["last_story_analysis"] = story_result
                 st.session_state["last_story_text"] = draft
     with col_b:
@@ -4333,15 +4023,12 @@ def render_story_builder() -> None:
 
     st.markdown("#### Stigma and author stance")
     s1, s2 = st.columns(2)
-    s1.metric("Stigma expression detected", "Yes" if analysis.get("stigma_present") else "No explicit cue")
+    stigma_status = analysis.get("stigma_status", "unclear")
+    stigma_display = {"present":"Present", "absent":"No explicit stigma expression", "unclear":"Unclear — human review"}.get(stigma_status, "Unclear — human review")
+    s1.metric("Stigma status (heuristic)", stigma_display)
     s2.metric("Apparent author stance (heuristic)", analysis.get("author_stance", "Not assessed"))
     st.caption("Stigma presence describes language in the text; it does not mean the author endorses that language. Crisis/distress wording is coded separately and is not automatically treated as stigma or self-stigma.")
     info_box(f"<strong>Rule-based stigma interpretation:</strong> {esc(analysis.get('stigma_direction', 'Not assessed'))}")
-    if analysis.get("supervised_model_predictions"):
-        st.markdown("#### Supervised model — separate secondary output")
-        st.dataframe(pd.DataFrame(analysis["supervised_model_predictions"]), hide_index=True, **STRETCH)
-        st.caption("These are predictions from the corpus-trained model. They are not clinical assessments and should be interpreted only alongside the reported holdout and external-validation metrics.")
-
     # XAI
     st.markdown("#### 🔬 XAI evidence trace")
     method_note(
@@ -4423,6 +4110,7 @@ def render_story_builder() -> None:
             "tone_measure": analysis["tone_measure"],
             "themes": analysis["themes"],
             "stigma_present": analysis["stigma_present"],
+            "stigma_status": analysis.get("stigma_status", "unclear"),
             "stigma_direction": analysis["stigma_direction"],
             "author_stance": analysis["author_stance"],
             "crisis_flag": analysis["crisis"],
@@ -4453,17 +4141,24 @@ def render_story_builder() -> None:
     if analysis["themes"]:
         top_theme = max(analysis["themes"], key=analysis["themes"].get)
         for rid in RELATED_SOURCES.get(top_theme, [1, 3]):
-            ref = next((r for r in EVIDENCE_LIBRARY if r["n"] == rid), None)
+            ref = next((r for r in EVIDENCE_MASTER if r.get("id") == f"legacy_library_{rid}"), None)
             if ref:
+                status = str(ref.get("status", "U"))
+                finding = ref.get("key_results", {})
+                finding = finding.get("summary", "") if isinstance(finding, dict) else str(finding)
+                limitation = ref.get("limitations") or "No limitation recorded; source review required."
+                source_url = ref.get("source_url") or ref.get("url") or ""
                 st.markdown(
                     f'<div class="card-teal">'
-                    f'<div class="kicker">Source #{ref["n"]} · {esc(LEVEL_LABEL[ref["level"]])}</div>'
-                    f'<strong>{esc(ref["title"])}</strong><br>'
+                    f'<div class="kicker">Evidence status: {esc(status)} · {esc(str(ref.get("design") or "Design not recorded"))}</div>'
+                    f'<strong>{esc(str(ref.get("title") or ref.get("authors") or "Untitled source"))}</strong><br>'
                     f'<span style="color:#5C8581;font-size:.86rem;">'
-                    f'{esc(ref["authors"])} ({ref["year"]}) · {esc(ref["meta"])}</span>'
-                    f'<p style="margin-top:.6rem;">{esc(ref["key_finding"])}</p></div>',
-                    unsafe_allow_html=True,
-                )
+                    f'{esc(str(ref.get("authors") or "Unknown authors"))} ({esc(str(ref.get("year") or "n.d."))})</span>'
+                    f'<p style="margin-top:.6rem;">{esc(str(finding))}</p>'
+                    f'<p><strong>Limitations:</strong> {esc(str(limitation))}</p>'
+                    f'{f"<a href='{esc(str(source_url))}' target='_blank' rel='noopener noreferrer'>Open recorded source</a>" if source_url else "Source URL not recorded."}'
+                    f'</div>', unsafe_allow_html=True)
+
     else:
         st.caption("Sources appear when at least one theme is detected.")
 
@@ -5118,49 +4813,8 @@ def render_research_lab() -> None:
 # =============================================================================
 
 def render_evidence_library() -> None:
-    section_header("12 GLOBAL SOURCES", "Evidence Library",
-                   "Key sources anchoring the platform's methodology.")
-    info_box("Entries are labelled by evidence design (reviews, trials, content analyses, co-design studies, instruments and preprints). "
-             "<strong>Verify every citation before citing.</strong>")
-
-    opts = ["All", LEVEL_LABEL["high"], LEVEL_LABEL["med"]]
-    pick = st.radio("Evidence level", opts, horizontal=True, key="evidence_filter")
-    query = st.text_input("Search title / finding", key="evidence_query",
-                           placeholder="e.g. storytelling, video, Azerbaijan")
-
-    filtered = [r for r in EVIDENCE_LIBRARY
-                if (pick == "All" or LEVEL_LABEL[r["level"]] == pick)
-                and (not query or query.lower() in
-                     (r["title"] + r["key_finding"] + r["meta"] + r["authors"]).lower())]
-    st.caption(f"{len(filtered)} of {len(EVIDENCE_LIBRARY)} sources shown")
-
-    for ref in filtered:
-        doi_link = (
-            f'<p><a href="{esc(ref["url"])}" target="_blank" rel="noopener noreferrer">Open DOI record</a></p>'
-            if ref.get("url") else
-            "<p><em>Source record needs verification.</em></p>"
-        )
-        st.markdown(
-            f'<div class="card-teal">'
-            f'<div style="display:flex;justify-content:space-between;">'
-            f'<span class="tag-teal">#{ref["n"]}</span>'
-            f'<span style="background:{LEVEL_COLOR[ref["level"]]};color:white;'
-            f'padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:600;">'
-            f'{esc(LEVEL_LABEL[ref["level"]])}</span></div>'
-            f'<h4 style="margin-top:.6rem;">{esc(ref["title"])}</h4>'
-            f'<div style="color:#5C8581;font-size:.88rem;">'
-            f'{esc(ref["authors"])} ({ref["year"]})</div>'
-            f'<div style="color:#777;font-size:.82rem;margin-top:.3rem;">{esc(ref["meta"])}</div>'
-            f'<p style="margin-top:.7rem;"><strong>Key finding:</strong> {esc(ref["key_finding"])}</p>'
-            f'{doi_link}'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-
-    st.divider()
-    st.download_button("📥 Download all sources (CSV)",
-                        pd.DataFrame(EVIDENCE_LIBRARY).to_csv(index=False).encode("utf-8-sig"),
-                        file_name="neurometric_gaze_evidence.csv", mime="text/csv")
+    """Compatibility entry point; all displayed evidence comes from EVIDENCE_MASTER."""
+    render_evidence_master_hub()
 
 
 # =============================================================================
@@ -5575,7 +5229,7 @@ def render_evidence_lived_experience() -> None:
 
 
 # =============================================================================
-# 22A. RESEARCH-GRADE VALIDATION LAYER (v8.0)
+# 22A. RESEARCH-GRADE VALIDATION LAYER (v9.1)
 # =============================================================================
 
 STIGMA_TAXONOMY = {
@@ -5609,7 +5263,7 @@ STIGMA_CONTEXT_REGRESSION_CASES = [
      "expected_annotation":"Review for trivialisation / blame","reason":"A short phrase can express stigma without toxicity."},
 ]
 
-CRISIS_RULESET_VERSION = "8.0.0"
+CRISIS_RULESET_VERSION = "9.1.0"
 
 EVIDENCE_DOSSIER = [
     {"id":"crockett_2025","authors":"Crockett et al.","year":2025,
@@ -5820,6 +5474,7 @@ def build_master_evidence_registry():
     for e in EVIDENCE_LIBRARY:
         put({
             "id": f"legacy_library_{e.get('n','x')}",
+            "title": e.get("title"),
             "authors": e.get("authors"), "year": e.get("year"),
             "journal": None, "doi": None, "url": e.get("url"),
             "design": e.get("meta"), "n": None,
@@ -5860,6 +5515,13 @@ def load_evidence_master():
     return build_master_evidence_registry()
 
 EVIDENCE_MASTER = load_evidence_master()
+for _evidence_row in EVIDENCE_MASTER:
+    _evidence_row.setdefault("verification_level", "Dossier status inherited; primary source not independently re-audited in v9.1")
+    _evidence_row.setdefault("limitations", "No limitations recorded; source-level review required.")
+    if str(_evidence_row.get("id", "")).startswith("legacy_library_"):
+        _evidence_row["status"] = "U"
+        _evidence_row["verification_level"] = "Legacy entry; unverified until migrated and checked against primary source"
+
 CURRENT_LABEL_MAPPING = [
     {"legacy_label":"reported_stigma",
      "mapping":"stigma_present only when the text describes an enacted stigma incident; otherwise context-dependent / unclear",
@@ -5912,7 +5574,7 @@ def classify_alpha_convention(value):
     if value < .800: return "Tentative conclusions only"
     return "Meets ≥ .800 convention"
 
-def crisis_review_tier(text_value: str) -> dict:
+def _crisis_review_tier_legacy(text_value: str) -> dict:
     """Text-framing triage only. Never estimates clinical risk."""
     low=norm_text(str(text_value or ""))
     first=["i want to die","i want to kill myself","i am suicidal","i'm suicidal",
@@ -5928,11 +5590,11 @@ def crisis_review_tier(text_value: str) -> dict:
     elif any(x in low for x in ["want to disappear","wish i could vanish","kaş yox olaydım"]):
         tier="possible"; reason="Ambiguous disappearance wording; human review recommended."
     else: tier="no_rule_match"; reason="No configured phrase matched; this does not mean no risk."
-    return {"tier":tier,"matches":mfirst+mneg+minfo,"rule_id":"CRISIS_V8_CONTEXT_01",
+    return {"tier":tier,"matches":mfirst+mneg+minfo,"rule_id":"CRISIS_V9_CONTEXT_01",
             "lexicon_version":CRISIS_RULESET_VERSION,"reason":reason,
             "clinical_interpretation":False}
 
-def validate_annotation_upload(df: pd.DataFrame):
+def _validate_annotation_upload_legacy(df: pd.DataFrame):
     required={"item_id","annotator_id","label"}; missing=required-set(df.columns)
     if missing: raise ValueError("Missing columns: "+", ".join(sorted(missing)))
     clean=df.copy()
@@ -5943,108 +5605,696 @@ def validate_annotation_upload(df: pd.DataFrame):
     if clean.annotator_id.nunique()<2: raise ValueError("At least two annotators are required.")
     return clean
 
+CODEBOOK_VERSION = "1.0.0"
+CODEBOOK_FILE = "codebook_stigma_v1.0.json"
+
+STIGMA_CODEBOOK = {
+    "title": "Neurometric Gaze — Stigma Annotation Codebook",
+    "version": CODEBOOK_VERSION,
+    "unit_of_analysis": "One sentence or one short paragraph. The sampling protocol must select one unit type before annotation; do not mix unit lengths without recording the rule.",
+    "version_control": "Codebook version and SHA-256 must accompany every annotation file. Any definition or exemplar change requires a new version and must not be silently pooled with prior versions.",
+    "annotation_blinding": "Annotators work independently and blind to each other's labels and to model predictions. Adjudication occurs only after reliability is calculated.",
+    "primary_construct": "Whether the unit expresses, reports, or describes a stigma-related proposition or enacted stigma incident; this is distinct from sentiment, toxicity, hate speech, and clinical risk.",
+    "labels": {
+        "present": "A stigma proposition is endorsed, or a concrete stigma-related act/exclusion is described as occurring.",
+        "absent": "Stigma is merely discussed, quoted for critique, rejected, or not expressed in the unit.",
+        "unclear": "Speaker, stance, target, context, or whether an event occurred cannot be resolved from the unit."
+    },
+    "decision_tree": [
+        "1. Is a mental-health-related stereotype, devaluation, exclusion, blame, fear, social distance, or enacted discriminatory act present? If no, label absent.",
+        "2. Is the proposition merely discussed, quoted, reported as a stereotype, or explicitly criticised/rejected? If it is only a topic or critique, label absent and record anti-stigma stance separately.",
+        "3. Does the unit describe a concrete stigma act by another person or institution (e.g., insult, exclusion, denial of access)? If yes, label present as reported/enacted stigma; do not infer narrator endorsement.",
+        "4. Does the narrator express a current self-directed devaluing belief or shame? If yes, label present and code self domain; hopeful or positive tone does not cancel it.",
+        "5. Is a generalising stigmatizing proposition asserted without clear rejection or attribution? If yes, label present, but retain human review for stance and scope.",
+        "6. If evidence is insufficient or conflicting, label unclear. Never force a binary decision.",
+        "7. Separate the target of the statement from its speaker: narrator, quoted person, institution, or generalised social voice.",
+        "8. Record sentiment/tone separately; positive tone cannot erase self-directed shame, and negative tone alone is not stigma.",
+        "9. Do not infer stigma from crisis language, diagnosis terms, negative sentiment, toxicity, or hate-speech flags alone."
+    ],
+    "dimensions": STIGMA_TAXONOMY,
+    "critical_distinctions": {
+        "critique_vs_endorsement": "Criticising, debunking, or merely discussing a stereotype is not author endorsement and is not automatically stigma-present.",
+        "reported_vs_enacted": "A text reporting an enacted stigma incident can be stigma-present as an event description; the narrator is not assumed to endorse the act.",
+        "self_stigma_vs_tone": "Self-directed shame may coexist with hopeful, positive, or recovery-oriented tone. Tone is coded separately.",
+        "crisis_vs_stigma": "Crisis/distress language is a separate textual signal, never a stigma label or clinical risk prediction.",
+        "speaker_vs_target": "Code who expresses or performs the proposition and who is targeted; reporting a discriminatory event does not imply narrator endorsement.",
+        "uncertainty": "Use unclear when context is insufficient; do not resolve ambiguity using sentiment or lexical matching alone."
+    },
+    "exemplars": [
+        {"id":"CB01","text":"The claim that people with schizophrenia are dangerous is a harmful stereotype.","label":"absent","rationale":"The stereotype is explicitly criticised; topic mention is not endorsement."},
+        {"id":"CB02","text":"My supervisor called me weak because I sought therapy.","label":"present","rationale":"A concrete enacted stigma incident is reported; narrator endorsement is not inferred."},
+        {"id":"CB03","text":"I am hopeful now, but I still feel ashamed of my diagnosis.","label":"present","rationale":"Self-directed shame remains present despite hopeful tone."},
+        {"id":"CB04","text":"The article discusses suicide prevention and clinical warning signs.","label":"absent","rationale":"Clinical/crisis vocabulary alone is not stigma."},
+        {"id":"CB05","text":"The clinic refuses reasonable access to people with psychosocial disabilities.","label":"present","rationale":"Potential structural exclusion; review policy context and evidence."},
+        {"id":"CB06","text":"We talked about stigma at the conference.","label":"absent","rationale":"Stigma is only a topic; no proposition or enacted act is expressed."},
+        {"id":"CB07","text":"ADHD is just an excuse.","label":"present","rationale":"Trivialisation and blame are expressed; short text can still carry stigma."},
+        {"id":"CB08","text":"People say that therapy is for weak people.","label":"unclear","rationale":"Attribution is present but stance and whether the text endorses or critiques the claim are unresolved."},
+        {"id":"CB09","text":"The newspaper repeated the claim that people with bipolar disorder are dangerous, then challenged it.","label":"absent","rationale":"The proposition is attributed and explicitly challenged; do not infer editorial endorsement."},
+        {"id":"CB10","text":"My colleagues excluded me from the project after learning about my diagnosis.","label":"present","rationale":"A concrete exclusion incident is reported; this is stigma-present as an event, not narrator endorsement."},
+        {"id":"CB11","text":"I know I deserve less because of my condition, but tomorrow I want to try again.","label":"present","rationale":"Self-directed devaluation coexists with hopeful future orientation."},
+        {"id":"CB12","text":"The film uses a negative soundtrack while showing a person attending therapy.","label":"unclear","rationale":"Negative audiovisual tone alone does not establish a stigmatizing proposition."}
+    ],
+    "annotation_protocol": {
+        "pilot": "150–300 units, at least two independent annotators, blind coding; compute reliability before adjudication.",
+        "main_round": "Stratified real-world sample; preserve source identifiers; double-code 20–30%.",
+        "adjudication": "Resolve disagreements only after independent coding and reliability estimation; preserve original labels and adjudication log.",
+        "lived_experience": "Invite lived-experience advisors to review definitions, edge cases, and interpretation; document compensation, consent, and positionality.",
+        "language": "Azerbaijani-specific labels require native-speaker review; English performance does not transfer by assumption."
+    }
+}
+
+
+def _codebook_bytes() -> bytes:
+    return json.dumps(STIGMA_CODEBOOK, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8")
+
+
+def _codebook_hash() -> str:
+    return hashlib.sha256(_codebook_bytes()).hexdigest()
+
+
+def _data_dir() -> Path:
+    # Local/app-container storage may be ephemeral on hosted Streamlit deployments.
+    return Path(__file__).resolve().parent
+
+
+def _locked_paths():
+    base = _data_dir()
+    return base / "neurometric_locked_test_set.csv", base / "neurometric_locked_test_registry.json"
+
+
+def _load_locked_registry():
+    _, registry_path = _locked_paths()
+    if not registry_path.exists():
+        return None
+    try:
+        return json.loads(registry_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {"integrity_error": "Registry exists but cannot be parsed. Do not overwrite or evaluate."}
+
+
+def _lock_test_set(df: pd.DataFrame, codebook_hash: str, development_source_ids=None, attestations=None):
+    required = {"item_id", "text", "label", "source_id", "language", "codebook_version",
+                "annotator_count", "adjudication_status"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError("Locked test CSV must contain: " + ", ".join(sorted(required)) + ". Missing: " + ", ".join(sorted(missing)))
+    clean = df.copy()
+    for c in required:
+        if clean[c].isna().any():
+            raise ValueError(f"Locked test column {c} contains null values.")
+        clean[c] = clean[c].astype("string").str.strip()
+        if (clean[c] == "").any():
+            raise ValueError(f"Locked test column {c} contains blank values.")
+    clean["label"] = clean.label.str.lower()
+    clean["language"] = clean.language.str.lower()
+    clean["codebook_version"] = clean.codebook_version.str.strip()
+    clean["annotator_count"] = pd.to_numeric(clean.annotator_count, errors="coerce")
+    if clean.annotator_count.isna().any() or (clean.annotator_count < 2).any():
+        raise ValueError("Every locked test item must have at least two independent human annotations before adjudication.")
+    if clean.codebook_version.nunique() != 1 or clean.codebook_version.iloc[0] != CODEBOOK_VERSION:
+        raise ValueError(f"All locked test items must use codebook {CODEBOOK_VERSION}.")
+    if not set(clean.adjudication_status.str.lower().unique()).issubset({"adjudicated", "no_disagreement"}):
+        raise ValueError("adjudication_status must be adjudicated or no_disagreement for every item.")
+    if clean.item_id.duplicated().any():
+        raise ValueError("item_id must be unique in the locked test set.")
+    allowed = {"present", "absent", "unclear"}
+    labels = set(clean.label)
+    if not labels.issubset(allowed) or not {"present", "absent"}.issubset(labels):
+        raise ValueError("Labels must be present/absent/unclear and include both present and absent.")
+    if clean.source_id.nunique() < 5:
+        raise ValueError("At least five independent source_id values are required. The app will not lock a tiny source pool as an external test set.")
+    dev_sources = set(map(str, development_source_ids or []))
+    if not dev_sources:
+        raise ValueError("Upload the development annotation corpus first so source-level independence can be checked against its source_id values.")
+    test_sources = set(clean.source_id.astype(str))
+    overlap = sorted(test_sources & dev_sources)
+    if overlap:
+        raise ValueError(f"Source-level leakage detected: {len(overlap)} test sources also occur in development data. The locked test must use entirely unseen sources.")
+    attestations = attestations or {}
+    if not attestations.get("independent_annotators") or not attestations.get("blind_coding"):
+        raise ValueError("Before locking, attest that labels came from independent human annotators working blind to each other and to model predictions.")
+    if codebook_hash != _codebook_hash():
+        raise ValueError("The supplied codebook hash does not match the active codebook.")
+    csv_bytes = clean.to_csv(index=False).encode("utf-8")
+    digest = hashlib.sha256(csv_bytes).hexdigest()
+    data_path, registry_path = _locked_paths()
+    if data_path.exists() or registry_path.exists():
+        raise FileExistsError("A locked test set already exists. It cannot be overwritten from the app.")
+    manifest = {
+        "locked": True,
+        "locked_at_utc": datetime.utcnow().replace(microsecond=0).isoformat() + "Z",
+        "file": data_path.name, "sha256": digest,
+        "n_units": int(len(clean)), "n_sources": int(clean.source_id.nunique()),
+        "label_counts": clean.label.value_counts().to_dict(),
+        "language_counts": clean.language.value_counts().to_dict(),
+        "codebook_version": CODEBOOK_VERSION, "codebook_sha256": codebook_hash,
+        "annotation_rule": "At least two independent annotations per item; final label adjudicated or explicitly no_disagreement.",
+        "development_source_count": len(dev_sources),
+        "development_source_ids_sha256": hashlib.sha256("\n".join(sorted(dev_sources)).encode("utf-8")).hexdigest(),
+        "source_overlap_count": 0,
+        "governance_attestations": {"independent_annotators": True, "blind_coding": True},
+        "evaluation_consumed": False, "evaluation_report": None,
+        "policy": "Immutable after lock; one-time rule-engine evaluation; never use for tuning."
+    }
+    with data_path.open("xb") as f:
+        f.write(csv_bytes)
+    try:
+        with registry_path.open("x", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2)
+    except Exception:
+        data_path.unlink(missing_ok=True)
+        raise
+    return manifest
+
+
+def _evaluate_locked_test_once():
+    data_path, registry_path = _locked_paths()
+    registry = _load_locked_registry()
+    if not registry or not registry.get("locked") or registry.get("integrity_error"):
+        raise ValueError("No valid locked test registry exists.")
+    if registry.get("evaluation_consumed") or registry.get("evaluation_started"):
+        raise ValueError("The locked test evaluation has already been started/consumed. Do not re-evaluate or tune against it.")
+    if registry.get("codebook_sha256") != _codebook_hash() or registry.get("codebook_version") != CODEBOOK_VERSION:
+        raise ValueError("Active codebook does not match the codebook frozen with this test set. Evaluation blocked.")
+    if not data_path.exists():
+        raise ValueError("Locked test data file is missing; evaluation blocked.")
+    raw = data_path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != registry.get("sha256"):
+        raise ValueError("Locked test file hash mismatch. Evaluation blocked; preserve the integrity incident.")
+    df = pd.read_csv(io.BytesIO(raw), keep_default_na=True)
+    if df.source_id.nunique() < 5:
+        raise ValueError("Locked test no longer has the required five independent sources. Evaluation blocked.")
+    if not set(df.label.astype(str).str.lower().unique()).issubset({"present", "absent", "unclear"}):
+        raise ValueError("Locked test labels changed or contain unsupported values.")
+    # Consume before scoring: a crash cannot lead to repeated tuning against the same external set.
+    registry["evaluation_started"] = True
+    registry["evaluation_started_at_utc"] = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    tmp_started = registry_path.with_suffix(".started.tmp")
+    tmp_started.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_started.replace(registry_path)
+    try:
+        y_true = df.label.astype(str).str.lower().to_numpy()
+        y_pred = np.array([str(analyze_story_text(t).get("stigma_status", "unclear")) for t in df.text.astype(str)])
+        labels = ["absent", "present", "unclear"]
+        cm = confusion_matrix(y_true, y_pred, labels=labels)
+        precision, recall, f1, support = precision_recall_fscore_support(y_true, y_pred, labels=labels, zero_division=0)
+        acc = float(accuracy_score(y_true, y_pred))
+        lo, hi = wilson_ci(int(np.sum(y_true == y_pred)), len(y_true))
+        report_json = {
+            "engine": "Neurometric Gaze rule-based text engine",
+            "task": "three-class stigma status classification (present / absent / unclear)",
+            "n_scored": int(len(df)), "source_count": int(df.source_id.nunique()),
+            "language_counts": df.language.value_counts().to_dict(),
+            "accuracy": acc, "accuracy_ci_95_wilson": [lo, hi],
+            "macro_f1": float(f1_score(y_true, y_pred, labels=labels, average="macro", zero_division=0)),
+            "per_class": [{"label": lab, "precision": float(pr), "recall": float(rc), "f1": float(ff), "support": int(su)}
+                          for lab, pr, rc, ff, su in zip(labels, precision, recall, f1, support)],
+            "confusion_matrix_labels": labels, "confusion_matrix": cm.tolist(),
+            "test_sha256": registry["sha256"], "codebook_sha256": registry["codebook_sha256"],
+            "codebook_version": registry["codebook_version"],
+            "warning": "Single locked evaluation. Report as exploratory unless sampling, annotation, and external validity protocols justify broader inference. Rule output is heuristic, not a validated classifier."
+        }
+        registry["evaluation_consumed"] = True
+        registry["evaluated_at_utc"] = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+        registry["evaluation_report"] = report_json
+        tmp = registry_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(registry_path)
+        return report_json, report_json
+    except Exception as exc:
+        registry["evaluation_consumed"] = True
+        registry["evaluation_failed"] = True
+        registry["evaluation_failure"] = str(exc)
+        registry["evaluated_at_utc"] = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+        tmp = registry_path.with_suffix(".failed.tmp")
+        tmp.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(registry_path)
+        raise
+
+
+def validate_annotation_upload(df: pd.DataFrame):
+    """Strict long-format schema; rejects nulls before casting and prevents coder/item duplication."""
+    required = {"item_id", "annotator_id", "label", "construct", "source_id", "language", "text", "codebook_version"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError("Missing required columns: " + ", ".join(sorted(missing)))
+    clean = df.copy()
+    core = sorted(required)
+    null_counts = clean[core].isna().sum()
+    if (null_counts > 0).any():
+        raise ValueError("Null values in required fields: " + ", ".join(f"{k}={int(v)}" for k,v in null_counts.items() if v))
+    for col in core:
+        clean[col] = clean[col].astype("string").str.strip()
+        if (clean[col] == "").any():
+            raise ValueError(f"Blank values are not allowed in {col}.")
+    clean["label"] = clean["label"].str.lower()
+    clean["construct"] = clean["construct"].str.lower()
+    clean["codebook_version"] = clean["codebook_version"].str.strip()
+    allowed_labels = {"present", "absent", "unclear"}
+    bad_labels = sorted(set(clean.label.unique()) - allowed_labels)
+    if bad_labels:
+        raise ValueError("Unsupported stigma_presence labels: " + ", ".join(bad_labels) + ". Allowed: present, absent, unclear.")
+    allowed_constructs = {"stigma_presence"}
+    bad_constructs = sorted(set(clean.construct.unique()) - allowed_constructs)
+    if bad_constructs:
+        raise ValueError("Codebook v1.0 supports only construct=stigma_presence. Other constructs require a separately versioned codebook.")
+    versions = sorted(clean.codebook_version.unique())
+    if versions != [CODEBOOK_VERSION]:
+        raise ValueError(f"Annotation codebook version must be exactly {CODEBOOK_VERSION}; received {versions}. Do not pool codebook versions without a bridge study.")
+    if clean.duplicated(["item_id", "annotator_id", "construct"]).any():
+        dup = clean.loc[clean.duplicated(["item_id", "annotator_id", "construct"], keep=False),
+                        ["item_id", "annotator_id", "construct"]].head(10)
+        raise ValueError("Duplicate (item_id, annotator_id, construct) rows found. One independent label per coder/item/construct is allowed. Examples: " + dup.to_dict("records").__str__())
+    if clean.annotator_id.nunique() < 2:
+        raise ValueError("At least two independent annotators are required.")
+    if clean.source_id.nunique() < 2:
+        raise ValueError("At least two distinct source_id values are required for provenance-aware analysis.")
+    # One item must map to one source and one text/language record across annotators.
+    for col in ["source_id", "text", "language"]:
+        conflicts = clean.groupby("item_id")[col].nunique(dropna=False)
+        if (conflicts > 1).any():
+            raise ValueError(f"Each item_id must have one consistent {col} across annotators.")
+    clean["language"] = clean["language"].str.lower()
+    if "timestamp" in clean.columns:
+        clean["timestamp"] = pd.to_datetime(clean["timestamp"], errors="coerce", utc=True)
+    return clean
+
+
+def bootstrap_alpha_ci(wide: pd.DataFrame, n_boot: int = 1000, seed: int = 20261210):
+    """Paired-unit bootstrap for nominal Krippendorff alpha across all raters."""
+    if wide is None or len(wide) < 5 or wide.shape[1] < 2:
+        return (None, None)
+    categories = sorted(set(wide.stack().astype(str)))
+    catmap = {value: i for i, value in enumerate(categories)}
+    matrix = wide.apply(lambda col: col.map(catmap)).to_numpy(dtype=float)
+    point = krippendorff_alpha_nominal(matrix)
+    if point is None:
+        return (None, None)
+    rng = np.random.default_rng(seed)
+    vals = []
+    for _ in range(n_boot):
+        ix = rng.integers(0, len(matrix), len(matrix))
+        value = krippendorff_alpha_nominal(matrix[ix, :])
+        if value is not None and np.isfinite(value):
+            vals.append(float(value))
+    if len(vals) < max(100, int(n_boot * .5)):
+        return (None, None)
+    lo, hi = np.percentile(vals, [2.5, 97.5])
+    return float(lo), float(hi)
+
+
+def _validate_adjudication_upload(df: pd.DataFrame, expected_item_ids):
+    required = {"item_id", "adjudicated_label", "adjudicator_id", "adjudicator_notes", "adjudicated_at"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError("Adjudication log missing columns: " + ", ".join(sorted(missing)))
+    clean = df.copy()
+    if clean[list(required)].isna().any().any():
+        raise ValueError("Adjudication log contains null required values.")
+    for col in required:
+        clean[col] = clean[col].astype("string").str.strip()
+        if (clean[col] == "").any():
+            raise ValueError(f"Adjudication field {col} cannot be blank.")
+    clean["adjudicated_label"] = clean["adjudicated_label"].str.lower()
+    if not set(clean.adjudicated_label.unique()).issubset({"present", "absent", "unclear"}):
+        raise ValueError("adjudicated_label must be present, absent, or unclear.")
+    if clean.item_id.duplicated().any():
+        raise ValueError("Each disagreement item must have exactly one adjudicated outcome.")
+    expected = set(map(str, expected_item_ids))
+    supplied = set(clean.item_id.astype(str))
+    if supplied != expected:
+        raise ValueError(f"Adjudication item mismatch: missing={len(expected-supplied)}, unexpected={len(supplied-expected)}.")
+    clean["adjudicated_at"] = pd.to_datetime(clean["adjudicated_at"], errors="coerce", utc=True)
+    if clean.adjudicated_at.isna().any():
+        raise ValueError("adjudicated_at must contain parseable timestamps.")
+    return clean
+
+
+def _category_reliability(pair: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    labels = sorted(set(pair.iloc[:,0].astype(str)) | set(pair.iloc[:,1].astype(str)))
+    for label in labels:
+        a = pair.iloc[:,0].astype(str) == label
+        b = pair.iloc[:,1].astype(str) == label
+        tp = int((a & b).sum()); fp = int((~a & b).sum()); fn = int((a & ~b).sum())
+        precision = tp/(tp+fp) if tp+fp else np.nan
+        recall = tp/(tp+fn) if tp+fn else np.nan
+        rows.append({"Category":label,"N pair":len(pair),"Both label":tp,"A only":fn,"B only":fp,
+                     "Precision (B vs A)":precision,"Recall (B vs A)":recall,
+                     "Exact category agreement":float((a==b).mean())})
+    return pd.DataFrame(rows)
+
+
+def _disagreement_export(wide: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataFrame:
+    coder_cols = list(wide.columns)
+    disagree = wide[wide.nunique(axis=1, dropna=True) > 1].copy()
+    out = disagree.reset_index()
+    if not metadata.empty:
+        meta_cols = [c for c in ["item_id", "source_id", "language", "text"] if c in metadata.columns]
+        if meta_cols:
+            meta = metadata.drop_duplicates("item_id")[meta_cols]
+            out = out.merge(meta, on="item_id", how="left")
+    out["adjudicated_label"] = ""
+    out["adjudicator_notes"] = ""
+    out["adjudicator_id"] = ""
+    return out
+
+
+def crisis_review_tier(text_value: str) -> dict:
+    """Single source of truth: delegate every crisis review to assess_crisis()."""
+    result = assess_crisis(str(text_value or ""))
+    if result.get("review_required"):
+        tier = "negated_review"
+    else:
+        tier = result.get("level", "none")
+    return {"tier": tier, "matches": result.get("matches", []),
+            "negated_review_matches": result.get("negated_review_matches", []),
+            "rule_id": CRISIS_RULESET_VERSION, "lexicon_version": CRISIS_RULESET_VERSION,
+            "reason": result.get("notice", "Textual signal only."),
+            "engine_result": result, "clinical_interpretation": False}
+
+
+def render_evidence_master_hub() -> None:
+    _hdr("EVIDENCE PROVENANCE · V/P/U · LIMITATIONS", "Evidence Master Registry",
+         "A single registry for displayed study claims, provenance, and source-level limitations.")
+    st.warning("V/P/U labels are inherited from the supplied evidence dossier. V does not mean that every primary article was independently re-audited during this code update.")
+    query = st.text_input("Filter evidence", key="ng_evidence_filter", placeholder="author, topic, year, DOI…")
+    for e in EVIDENCE_MASTER:
+        title = f"{e.get('title') or e.get('authors') or 'Unknown source'} ({e.get('year') or 'n.d.'})"
+        blob = (title + json.dumps(e.get('key_results'), ensure_ascii=False) + str(e.get('design'))).lower()
+        if query and query.lower() not in blob:
+            continue
+        status = str(e.get("status", "U"))
+        color = "#5C8581" if status == "V" else ("#D6A56C" if status == "P" else "#B85450")
+        result_text = json.dumps(e.get("key_results"), ensure_ascii=False, indent=2)
+        limitation = e.get("limitations") or "No limitation recorded; source-level review required."
+        source = e.get("source_url") or e.get("url") or "No source URL recorded."
+        st.markdown(f"<div class='card-teal'><span style='background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:700;'>{esc(status)}</span><p style='margin-top:.65rem;'><strong>{esc(title)}</strong></p><div style='font-size:.83rem;color:#596A7E;'>{esc(str(e.get('design') or 'Design not recorded'))} · N: {esc(str(e.get('n') or 'Not recorded'))}</div><p style='margin-top:.55rem;'><strong>Key result:</strong><br>{esc(result_text)}</p><p><strong>Limitations:</strong> {esc(str(limitation))}</p><p style='font-size:.82rem;'>Verification: {esc(str(e.get('verification_level', 'Dossier status inherited; not independently re-audited in v9.1')))}</p><a href='{esc(str(source))}' target='_blank' rel='noopener noreferrer'>Open recorded source</a></div>", unsafe_allow_html=True)
+    st.download_button("Download evidence master JSON", data=json.dumps(EVIDENCE_MASTER, ensure_ascii=False, indent=2), file_name="neurometric_evidence_registry.json", mime="application/json")
+    st.caption("Legacy EVIDENCE_LIBRARY entries remain U until migrated and checked against primary sources. Each displayed result is accompanied by status and limitations.")
+
+
 def render_research_grade_validation():
     section_header("METHODS · ANNOTATION · RELIABILITY · GENERALISATION",
-                   "Research-grade Validation Studio",
-                   "Human-coded corpora, agreement statistics, benchmark governance and reproducible evaluation.")
-    st.warning("The text engine remains UNVALIDATED. Software regression tests are not empirical accuracy; no clinical or psychometric validity is claimed.")
-    tabs=st.tabs(["Annotation protocol","Reliability analysis","Crisis review","Evidence dossier","Quality gates"])
+                   "Validation & Governance Studio",
+                   "A full annotation lifecycle: codebook governance, independent coding, reliability, immutable test evaluation, and evidence provenance.")
+    st.warning("EMPIRICALLY UNVALIDATED. Infrastructure is available; no independent Azerbaijani human-labelled stigma/crisis corpus has yet been supplied by this project. No validity, clinical-risk, or generalisation claim is made.")
+    tabs = st.tabs(["Codebook governance", "Human annotation & reliability", "Locked external test", "Crisis layer", "Evidence dossier", "Azerbaijani readiness", "Quality gates"])
+
     with tabs[0]:
-        st.markdown("### Annotation schema")
-        st.caption(f"Schema version: {ANNOTATION_SCHEMA_VERSION}. Crisis is independent from stigma.")
-        st.json({"stigma":{"presence":["present","absent","unclear"],**STIGMA_TAXONOMY},
-                 "crisis":["first_person","possible","informational","negated_review","none"],
-                 "provenance":["item_id","source_id","source_type","language","sampling_stratum",
-                               "annotator_id","codebook_version","adjudicated","timestamp"]})
-        st.markdown("A passage that merely discusses or criticises stigma is stigma-absent. A passage describing an incident of stigma enacted by another person may be stigma-present. Keep speaker, stance, quotation and time separate.")
-        st.markdown("Workflow: sampling frame → pilot double coding → codebook revision → frozen codebook → blind independent coding → source-level locked test split → adjudication after reliability.")
-        st.download_button("Download annotation schema",
-            data=json.dumps({"version":ANNOTATION_SCHEMA_VERSION,"taxonomy":STIGMA_TAXONOMY,
-                             "crisis_labels":["first_person","possible","informational","negated_review","none"]},
-                            ensure_ascii=False,indent=2),
-            file_name="neurometric_annotation_schema.json",mime="application/json")
-    with tabs[1]:
-        st.markdown("### Inter-annotator reliability")
-        st.caption("CSV format: item_id, annotator_id, label; optional construct, source_id and language.")
-        up=st.file_uploader("Upload independent human annotations",type=["csv"],key="ng_reliability_csv")
-        if up:
+        st.markdown("### Frozen stigma codebook")
+        st.write("The codebook makes construct definitions operational. It separates stigma presence from sentiment, toxicity, hate speech, crisis language, and narrator endorsement.")
+        st.caption(f"Codebook v{CODEBOOK_VERSION} · SHA-256: {_codebook_hash()}")
+        st.json({"labels":STIGMA_CODEBOOK["labels"], "decision_tree":STIGMA_CODEBOOK["decision_tree"],
+                 "critical_distinctions":STIGMA_CODEBOOK["critical_distinctions"],
+                 "unit_of_analysis":STIGMA_CODEBOOK["unit_of_analysis"]})
+        st.markdown("#### Exemplar set and rationale")
+        st.dataframe(pd.DataFrame(STIGMA_CODEBOOK["exemplars"]), hide_index=True, use_container_width=True)
+        codebook_path = _data_dir() / CODEBOOK_FILE
+        frozen = codebook_path.exists()
+        if frozen:
             try:
-                dat=validate_annotation_upload(pd.read_csv(up))
-                if "construct" in dat:
-                    cons=sorted(dat.construct.dropna().unique())
-                    selected=st.selectbox("Construct",cons)
-                    dat=dat[dat.construct==selected]
-                wide=dat.pivot(index="item_id",columns="annotator_id",values="label")
-                coders=list(wide.columns)
-                if len(coders)<2: st.error("Two overlapping annotators are required.")
+                frozen_hash = hashlib.sha256(codebook_path.read_bytes()).hexdigest()
+                st.success(f"Codebook file exists · SHA-256 {frozen_hash}")
+                if frozen_hash != _codebook_hash():
+                    st.error("The on-disk codebook differs from the in-app codebook. Freeze/test locking is blocked until reconciled.")
+            except Exception as exc:
+                st.error(f"Could not verify frozen codebook: {exc}")
+        else:
+            st.info("Codebook has not yet been frozen to disk. Freeze it before locking an external test set.")
+        if st.button("Freeze codebook v1.0", key="ng_freeze_codebook", disabled=frozen):
+            try:
+                with codebook_path.open("xb") as f:
+                    f.write(_codebook_bytes())
+                st.success("Codebook frozen. The file is now protected against overwrite by this app.")
+                st.rerun()
+            except FileExistsError:
+                st.error("A codebook file already exists; no overwrite performed.")
+            except Exception as exc:
+                st.error(f"Could not freeze codebook: {exc}")
+        st.download_button("Download codebook JSON", data=_codebook_bytes(), file_name=CODEBOOK_FILE, mime="application/json")
+        st.download_button("Download codebook SHA-256", data=_codebook_hash()+"  "+CODEBOOK_FILE+"\n", file_name=CODEBOOK_FILE+".sha256", mime="text/plain")
+        st.markdown("#### Co-design and positionality record")
+        st.write("Lived-experience review is a required governance step, not a checkbox that software can complete. Record reviewer role (without sensitive details), date, recommendations, response, compensation/consent process, and unresolved disagreements outside the public corpus.")
+        co_design = st.text_area("Co-design review log (non-identifying summary)", key="ng_codesign_log", height=120)
+        if st.button("Save co-design log for this session", key="ng_save_codesign"):
+            st.session_state["ng_codesign_saved"] = bool(co_design.strip())
+            st.session_state["ng_codesign_text"] = co_design.strip()
+            st.success("Saved to this session only. Export it for durable project records.")
+        if st.session_state.get("ng_codesign_saved"):
+            st.download_button("Export co-design log", data=st.session_state.get("ng_codesign_text", ""), file_name="lived_experience_codesign_log.txt", mime="text/plain")
+
+        st.markdown("#### Sampling, training and ethics protocol")
+        with st.expander("Document the research protocol", expanded=False):
+            sampling_frame = st.text_area("Sampling frame and source universe", key="ng_protocol_sampling_frame", height=80)
+            sampling_dates = st.text_input("Sampling date range", key="ng_protocol_dates", placeholder="e.g. 1 Jan–31 Mar 2027")
+            inclusion = st.text_area("Inclusion criteria", key="ng_protocol_inclusion", height=70)
+            exclusion = st.text_area("Exclusion criteria", key="ng_protocol_exclusion", height=70)
+            annotator_training = st.text_area("Annotator training and calibration", key="ng_protocol_training", height=70)
+            positionality = st.text_area("Non-identifying annotator / advisory positionality note", key="ng_protocol_positionality", height=70)
+            ethics_status = st.selectbox("Ethics review status", ["Not started", "Under review", "Approved", "Documented exemption / not required"], key="ng_protocol_ethics")
+            consent_plan = st.text_area("Consent, privacy and data-handling plan", key="ng_protocol_consent", height=70)
+            if st.button("Save protocol record for this session", key="ng_protocol_save"):
+                protocol = {"sampling_frame":sampling_frame.strip(),"sampling_dates":sampling_dates.strip(),
+                            "inclusion_criteria":inclusion.strip(),"exclusion_criteria":exclusion.strip(),
+                            "annotator_training":annotator_training.strip(),"positionality":positionality.strip(),
+                            "ethics_status":ethics_status,"consent_privacy_plan":consent_plan.strip(),
+                            "saved_at_utc":datetime.utcnow().replace(microsecond=0).isoformat()+"Z"}
+                required_protocol = [protocol[k] for k in ["sampling_frame","sampling_dates","inclusion_criteria","exclusion_criteria","annotator_training","consent_privacy_plan"]]
+                if not all(required_protocol):
+                    st.error("Sampling frame, date range, inclusion/exclusion criteria, annotator training, and consent/privacy plan are required before the protocol can be marked documented.")
                 else:
-                    c1,c2=st.columns(2)
-                    aa=c1.selectbox("Annotator A",coders,key="ng_aa")
-                    bb=c2.selectbox("Annotator B",[c for c in coders if c!=aa],key="ng_bb")
-                    pair=wide[[aa,bb]].dropna()
-                    if len(pair)<2: st.error("Insufficient overlapping coded items.")
-                    else:
-                        kap=cohens_kappa(pair[aa],pair[bb]).get("kappa")
-                        ac1=gwet_ac1_nominal(pair[aa],pair[bb])
-                        kci=bootstrap_agreement_ci(pair[aa],pair[bb],"kappa")
-                        aci=bootstrap_agreement_ci(pair[aa],pair[bb],"ac1")
-                        m1,m2,m3=st.columns(3)
-                        m1.metric("Paired items",len(pair))
-                        m2.metric("Cohen's κ","—" if kap is None else f"{kap:.3f}")
-                        m3.metric("Gwet's AC1","—" if ac1 is None else f"{ac1:.3f}")
-                        st.write("Cohen κ 95% paired-item bootstrap CI:", "Not estimable" if kci[0] is None else f"{kci[0]:.3f}–{kci[1]:.3f}")
-                        st.write("AC1 95% paired-item bootstrap CI:", "Not estimable" if aci[0] is None else f"{aci[0]:.3f}–{aci[1]:.3f}")
-                        st.write("Exact agreement:",f"{(pair[aa]==pair[bb]).mean():.3f}")
-                        # Encode all categories consistently for multi-rater nominal alpha.
-                        cats=sorted(set(dat.label.astype(str)))
-                        catmap={v:i for i,v in enumerate(cats)}
-                        matrix=wide.apply(lambda col: col.map(catmap)).to_numpy(dtype=float)
-                        alpha_val=krippendorff_alpha_nominal(matrix)
-                        st.write("Krippendorff α (nominal, multi-rater):",
-                                 "Not estimable" if alpha_val is None else f"{alpha_val:.3f} — {classify_alpha_convention(alpha_val)}")
-                        st.caption("Conventions: α ≥ .800 for reliable conclusions; .667–.800 for tentative conclusions; below .667 is insufficient for firm conclusions. Pre-specify thresholds and report uncertainty.")
-                        st.dataframe(pair.reset_index(),hide_index=True,use_container_width=True)
-            except Exception as exc: st.error(f"Could not analyse file: {exc}")
-        else: st.info("No annotation data uploaded; no reliability result is claimed.")
+                    st.session_state["ng_protocol_record"] = protocol
+                    st.success("Protocol record saved to this session. Export it for durable, version-controlled project records.")
+            if st.session_state.get("ng_protocol_record"):
+                protocol = st.session_state["ng_protocol_record"]
+                st.json(protocol)
+                st.download_button("Export research protocol JSON", data=json.dumps(protocol,ensure_ascii=False,indent=2), file_name="neurometric_research_protocol.json", mime="application/json")
+
+    with tabs[1]:
+        st.markdown("### Independent human annotation upload")
+        st.caption("Required long format: item_id, annotator_id, label, construct, source_id, language, text, codebook_version. One label per item × annotator × construct. v1.0 accepts construct=stigma_presence and labels present/absent/unclear only.")
+        st.info("Pilot target: 150–300 units, ≥2 independent blind annotators. Calculate reliability before adjudication. Main round: stratified sample and 20–30% double coding.")
+        up = st.file_uploader("Upload independent human annotations (CSV)", type=["csv"], key="ng_reliability_csv_v9")
+        if up is not None:
+            st.session_state["ng_reliability_alpha"] = None
+            st.session_state["ng_reliability_alpha_ci"] = (None, None)
+            st.session_state["ng_reliability_kappa"] = None
+            st.session_state["ng_reliability_ac1"] = None
+            st.session_state["ng_reliability_report_ready"] = False
+            try:
+                raw_df = pd.read_csv(io.BytesIO(up.getvalue()), keep_default_na=True)
+                dat = validate_annotation_upload(raw_df)
+                versions = sorted(dat.codebook_version.unique())
+                st.success(f"Schema accepted · codebook {versions[0]} · {dat.source_id.nunique()} sources · {dat.item_id.nunique()} unique units")
+                st.session_state["ng_development_source_ids"] = sorted(dat.source_id.astype(str).unique().tolist())
+                st.warning("The app can validate file structure, not prove annotator independence, blinding, sampling quality, or lived-experience involvement. Those remain documented human-governance responsibilities.")
+                blind_attested = st.checkbox("I confirm annotators coded independently and were blind to each other’s labels and model predictions.", key="ng_blind_attested_v91")
+                independent_attested = st.checkbox("I confirm these are independent human annotators, not AI-generated or jointly negotiated labels.", key="ng_independent_attested_v91")
+                st.session_state["ng_blind_attested"] = bool(blind_attested)
+                st.session_state["ng_independent_attested"] = bool(independent_attested)
+                if not (blind_attested and independent_attested):
+                    st.warning("Agreement coefficients can still be inspected, but must not be described as independent inter-annotator reliability until both conditions are documented.")
+                constructs = sorted(dat.construct.astype(str).unique())
+                selected_construct = st.selectbox("Construct", constructs, key="ng_construct_v9")
+                sub = dat[dat.construct.astype(str) == selected_construct].copy()
+                wide = sub.pivot(index="item_id", columns="annotator_id", values="label")
+                coders = list(wide.columns)
+                a1, a2 = st.columns(2)
+                coder_a = a1.selectbox("Annotator A", coders, key="ng_coder_a_v9")
+                coder_b = a2.selectbox("Annotator B", [c for c in coders if c != coder_a], key="ng_coder_b_v9")
+                pair = wide[[coder_a, coder_b]].dropna()
+                overlap = len(pair)
+                st.session_state["ng_human_data_loaded"] = True
+                st.session_state["ng_human_n"] = int(len(sub))
+                st.session_state["ng_human_annotators"] = int(sub.annotator_id.nunique())
+                st.session_state["ng_human_overlap"] = int(overlap)
+                st.session_state["ng_human_sources"] = int(sub.source_id.nunique()) if "source_id" in sub else 0
+                if overlap < 2:
+                    st.error("At least two overlapping coded items are required for pairwise reliability.")
+                else:
+                    kappa = cohens_kappa(pair[coder_a], pair[coder_b]).get("kappa")
+                    ac1 = gwet_ac1_nominal(pair[coder_a], pair[coder_b])
+                    k_ci = bootstrap_agreement_ci(pair[coder_a], pair[coder_b], "kappa")
+                    a_ci = bootstrap_agreement_ci(pair[coder_a], pair[coder_b], "ac1")
+                    # Multi-rater alpha on all annotators, preserving missingness.
+                    categories = sorted(set(sub.label.astype(str)))
+                    catmap = {v:i for i,v in enumerate(categories)}
+                    matrix = wide.apply(lambda col: col.map(catmap)).to_numpy(dtype=float)
+                    alpha = krippendorff_alpha_nominal(matrix)
+                    alpha_ci = bootstrap_alpha_ci(wide)
+                    n_units = int(sub.item_id.nunique())
+                    double_coded_pct = 100.0 * overlap / n_units if n_units else 0.0
+                    m1,m2,m3,m4 = st.columns(4)
+                    m1.metric("Overlapping items", overlap)
+                    m2.metric("Cohen's κ", "—" if kappa is None else f"{kappa:.3f}")
+                    m3.metric("Gwet's AC1", "—" if ac1 is None else f"{ac1:.3f}")
+                    m4.metric("Krippendorff's α", "—" if alpha is None else f"{alpha:.3f}")
+                    st.write("Cohen κ 95% paired-item bootstrap CI:", "Not estimable" if k_ci[0] is None else f"{k_ci[0]:.3f}–{k_ci[1]:.3f}")
+                    st.write("AC1 95% paired-item bootstrap CI:", "Not estimable" if a_ci[0] is None else f"{a_ci[0]:.3f}–{a_ci[1]:.3f}")
+                    st.write("Krippendorff α 95% item-bootstrap CI:", "Not estimable" if alpha_ci[0] is None else f"{alpha_ci[0]:.3f}–{alpha_ci[1]:.3f}")
+                    st.write("Exact pairwise agreement:", f"{(pair[coder_a] == pair[coder_b]).mean():.3f}")
+                    st.write("Double-coded share for selected pair:", f"{double_coded_pct:.1f}% ({overlap}/{n_units} unique units)")
+                    st.caption("Interpretation convention: α ≥ .800 supports reliable conclusions; .667–.799 supports tentative conclusions only; < .667 is insufficient for firm conclusions. These are conventions, not substitutes for construct validity.")
+                    st.markdown("#### Category-level agreement / confusion")
+                    st.dataframe(_category_reliability(pair[[coder_a,coder_b]]), hide_index=True, use_container_width=True)
+                    st.markdown("#### Pairwise confusion matrix")
+                    st.dataframe(pd.crosstab(pair[coder_a], pair[coder_b], rownames=[coder_a], colnames=[coder_b], dropna=False), use_container_width=True)
+                    st.markdown("#### Disagreements for post-coding adjudication")
+                    metadata = sub[[c for c in ["item_id","source_id","language","text"] if c in sub.columns]].drop_duplicates("item_id")
+                    disagreements = _disagreement_export(wide, metadata)
+                    st.metric("Items requiring adjudication", len(disagreements))
+                    st.dataframe(disagreements, hide_index=True, use_container_width=True)
+                    st.download_button("Export disagreement / adjudication log", data=disagreements.to_csv(index=False).encode("utf-8"), file_name="neurometric_disagreement_adjudication_log.csv", mime="text/csv")
+                    if len(disagreements):
+                        adjud_up = st.file_uploader("Upload completed adjudication log", type=["csv"], key="ng_adjudication_upload_v91")
+                        if adjud_up is not None:
+                            try:
+                                adjud = _validate_adjudication_upload(pd.read_csv(io.BytesIO(adjud_up.getvalue()), keep_default_na=True), disagreements.item_id.astype(str))
+                                st.success(f"Adjudication log accepted · {len(adjud)} disagreements resolved. Original independent labels remain unchanged.")
+                                st.dataframe(adjud, hide_index=True, use_container_width=True)
+                                st.download_button("Download validated adjudication log", data=adjud.to_csv(index=False).encode("utf-8"), file_name="neurometric_adjudication_log_validated.csv", mime="text/csv")
+                            except Exception as adjud_exc:
+                                st.error(f"Adjudication log rejected: {adjud_exc}")
+                    report_payload = {"construct":selected_construct,"n_unique_units":n_units,"n_overlap_pair":overlap,"double_coded_share_pair":double_coded_pct/100,"annotators":coders,"cohens_kappa":kappa,"kappa_ci_95":k_ci,"gwet_ac1":ac1,"ac1_ci_95":a_ci,"krippendorff_alpha_nominal":alpha,"alpha_ci_95":alpha_ci,"exact_agreement":float((pair[coder_a] == pair[coder_b]).mean()),"category_level_table":_category_reliability(pair[[coder_a,coder_b]]).to_dict("records"),"codebook_version":CODEBOOK_VERSION,"codebook_sha256":_codebook_hash(),"unit_of_analysis":STIGMA_CODEBOOK["unit_of_analysis"],"adjudication":"must occur after independent coding and reliability","source_count":int(sub.source_id.nunique()),"language_counts":sub.language.value_counts().to_dict(),"independent_annotators_attested":bool(st.session_state.get("ng_independent_attested",False)),"blind_coding_attested":bool(st.session_state.get("ng_blind_attested",False))}
+                    st.download_button("Export reliability report", data=json.dumps(report_payload, ensure_ascii=False, indent=2), file_name="neurometric_reliability_report.json", mime="application/json")
+                    st.session_state["ng_reliability_alpha"] = alpha
+                    st.session_state["ng_reliability_alpha_ci"] = alpha_ci
+                    st.session_state["ng_reliability_kappa"] = kappa
+                    st.session_state["ng_reliability_ac1"] = ac1
+                    st.session_state["ng_reliability_report_ready"] = True
+            except Exception as exc:
+                st.session_state["ng_human_data_loaded"] = False
+                st.session_state["ng_reliability_alpha"] = None
+                st.session_state["ng_reliability_report_ready"] = False
+                st.error(f"Annotation upload rejected: {exc}")
+        else:
+            st.session_state["ng_human_data_loaded"] = False
+            st.session_state["ng_reliability_alpha"] = None
+            st.session_state["ng_reliability_report_ready"] = False
+            st.info("No human annotation file uploaded. Reliability statistics are not available and are not inferred from software fixtures.")
+
     with tabs[2]:
-        st.markdown("### Crisis-language review — not clinical risk assessment")
-        sample=st.text_area("Text for rule inspection",key="ng_crisis_text")
-        if st.button("Inspect wording",key="ng_crisis_inspect"):
-            result=crisis_review_tier(sample)
-            st.write("Text-framing tier:",result["tier"])
-            st.write("Rule / lexicon:",result["rule_id"],"/",result["lexicon_version"])
-            st.write(result["reason"]); st.json(result)
-        st.error("No-rule-match does not mean no risk. Never use this feature to diagnose, predict suicide, determine urgency or replace a trained human responder.")
-        st.json(CRISIS_RESOURCES)
+        st.markdown("### Immutable source-level external test registry")
+        st.caption("Required columns: item_id, text, label, source_id, language, codebook_version, annotator_count, adjudication_status. Minimum five independent sources; at least two human annotations per item; final labels must be adjudicated or explicitly have no disagreement.")
+        registry = _load_locked_registry()
+        data_path, registry_path = _locked_paths()
+        if registry:
+            st.success(f"Locked test set registered · {registry.get('n_units','?')} units · {registry.get('n_sources','?')} sources · locked {registry.get('locked_at_utc','unknown')}")
+            st.code(f"SHA-256: {registry.get('sha256','unavailable')}\nCodebook SHA-256: {registry.get('codebook_sha256','unavailable')}")
+            if registry.get("evaluation_consumed"):
+                st.warning("One-time evaluation has already been consumed. No repeat evaluation or tuning is allowed.")
+                st.json(registry.get("evaluation_report"))
+            else:
+                st.info("Locked test is available for one evaluation only. The app will record the result and block subsequent runs.")
+                if st.button("Run one-time rule-engine evaluation", key="ng_eval_locked", disabled=not (data_path.exists() and registry.get("locked"))):
+                    try:
+                        report_json, _ = _evaluate_locked_test_once()
+                        st.success("One-time evaluation completed and recorded. The locked set is now consumed.")
+                        st.json(report_json)
+                        st.download_button("Download locked test evaluation", data=json.dumps(report_json, ensure_ascii=False, indent=2), file_name="neurometric_locked_test_evaluation.json", mime="application/json")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Evaluation blocked: {exc}")
+            st.caption("A locked test set is immutable in this app. For durable governance, preserve the manifest and dataset in version control / controlled research storage; hosted app filesystems may be ephemeral.")
+        else:
+            st.warning("No locked external test set exists. Performance reporting is disabled until a codebook is frozen and a source-level labelled set is locked.")
+            codebook_path = _data_dir() / CODEBOOK_FILE
+            dev_sources = st.session_state.get("ng_development_source_ids", [])
+            if dev_sources:
+                st.info(f"Development source registry loaded · {len(dev_sources)} source IDs. Locked test sources will be checked for zero overlap.")
+            else:
+                st.warning("Upload the development annotation corpus in the Human annotation tab first. The external test cannot be locked without a development-source registry.")
+            lock_independent = st.checkbox("I attest that every test item has at least two independent human annotations.", key="ng_lock_independent_v91")
+            lock_blind = st.checkbox("I attest that test annotators were blind to model predictions and to one another’s labels.", key="ng_lock_blind_v91")
+            lock_up = st.file_uploader("Upload proposed locked test CSV", type=["csv"], key="ng_locked_test_upload")
+            if lock_up is not None:
+                try:
+                    candidate = pd.read_csv(io.BytesIO(lock_up.getvalue()), keep_default_na=True)
+                    st.write(f"Candidate: {len(candidate)} rows · columns: {', '.join(candidate.columns)}")
+                    if st.button("Lock this test set permanently", key="ng_lock_test_btn", disabled=not (codebook_path.exists() and dev_sources and lock_independent and lock_blind)):
+                        manifest = _lock_test_set(candidate, _codebook_hash(), development_source_ids=dev_sources,
+                                                  attestations={"independent_annotators":lock_independent,"blind_coding":lock_blind})
+                        st.success("Test set locked. This app will refuse overwrite and permit only one evaluation.")
+                        st.json(manifest)
+                        st.rerun()
+                except Exception as exc:
+                    st.error(f"Test-set lock rejected: {exc}")
+            if not codebook_path.exists():
+                st.info("Freeze the codebook in the first tab before locking the external test set.")
+
     with tabs[3]:
-        st.markdown("### Verified evidence dossier")
-        view=pd.DataFrame([{"Study":f"{e.get('authors') or 'Unknown authors'} ({e.get('year') or 'n.d.'})",
-                            "Design":e.get("design"), "Sample":e.get("n"),
-                            "Status":e.get("status","U"),
-                            "Verified":e.get("verified_on") or "Not verified",
-                            "Limitations":e.get("limitations"),
-                            "Source":e.get("source_url") or "Unavailable"}
-                           for e in EVIDENCE_MASTER])
-        st.dataframe(view,hide_index=True,use_container_width=True)
-        st.caption("V = checked as recorded in the dossier; P = preprint/secondary source; U = unverified. Inclusion never upgrades a status.")
-        st.download_button("Download evidence dossier JSON",
-            data=json.dumps(EVIDENCE_MASTER,ensure_ascii=False,indent=2),
-            file_name="neurometric_evidence_registry.json",mime="application/json")
-        st.markdown("- Distinguish included-study counts from pooled-analysis counts.\n- Separate within-group change from between-group effects.\n- Keep sentiment, toxicity, hate speech and stigma as separate constructs.\n- Do not transfer English benchmark performance to Azerbaijani.")
+        st.markdown("### Crisis-language layer — independent from stigma")
+        st.write("Every crisis review path delegates to the same assess_crisis() engine. The output describes textual framing only; it is not clinical risk, diagnosis, imminence, or triage.")
+        sample = st.text_area("Text for crisis rule inspection", key="ng_crisis_text_v9")
+        if st.button("Inspect with unified crisis engine", key="ng_crisis_inspect_v9"):
+            result = crisis_review_tier(sample)
+            st.write("Textual review tier:", result["tier"])
+            st.write("Rule-set:", result["rule_id"])
+            st.json(result["engine_result"])
+        st.error("No rule match does not mean no risk. The rule engine cannot interpret all indirect, idiomatic, quoted, ironic, historical, or Azerbaijani dialect expressions. Human review and a false-negative audit are required before any deployment in a safety-sensitive context.")
+        st.markdown("#### Crisis resource provenance")
+        st.dataframe(pd.DataFrame([{ "Country":country, "Resource":r.get("name"), "Number":r.get("number"), "Status":r.get("status"), "Last operator verification":r.get("last_verified"), "Caveat":r.get("note")} for country, rows in CRISIS_RESOURCES.items() if isinstance(rows,list) for r in rows]), hide_index=True, use_container_width=True)
+        st.caption(CRISIS_RESOURCES.get("policy", ""))
+
     with tabs[4]:
-        gates=[
-          ("Independent annotation","≥2 trained human annotators; blind coding","Not completed"),
-          ("Reliability","α, κ and AC1 with uncertainty and disagreement log","Not measured"),
-          ("Sampling","Documented sampling frame, inclusion criteria and deduplication","Not completed"),
-          ("Locked test","Source-level split; frozen codebook/model; one-time evaluation","Not established"),
-          ("Azerbaijani validity","Native-speaker review, dialect coverage and construct validation","Not established"),
-          ("Crisis safety","Human escalation protocol, false-negative audit, verified resources","Not established"),
-          ("Psychometrics","Cognitive interviews, EFA/CFA, reliability and validity evidence","Not completed"),
-          ("Measurement invariance","Configural, metric and scalar tests before mean comparisons","Not tested"),
-          ("Governance","Ethics review and lived-experience advisory input","Not established")]
-        st.dataframe(pd.DataFrame(gates,columns=["Gate","Requirement","Project status"]),
-                     hide_index=True,use_container_width=True)
-        st.caption("These are project readiness statuses, not grades for the cited studies.")
+        st.markdown("### Evidence master registry — single displayed source of truth")
+        # Legacy library items remain in EVIDENCE_MASTER as U until individually migrated.
+        rows = []
+        for e in EVIDENCE_MASTER:
+            rows.append({"Study":f"{e.get('authors') or 'Unknown authors'} ({e.get('year') or 'n.d.'})",
+                         "Status":e.get("status","U"),
+                         "Verification level":e.get("verification_level", "Dossier status inherited; not independently re-audited in v9.1"),
+                         "Design":e.get("design"), "N":e.get("n"),
+                         "Key result":json.dumps(e.get("key_results"), ensure_ascii=False)[:500],
+                         "Limitations":e.get("limitations") or "No limitation recorded — source review required.",
+                         "Source":e.get("source_url") or e.get("url") or "Unavailable"})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.caption("V/P/U records preserve the status supplied in the evidence dossier. V does not mean this code update independently re-audited the primary article. Legacy EVIDENCE_LIBRARY entries remain U until migrated and checked.")
+        st.download_button("Download complete evidence master", data=json.dumps(EVIDENCE_MASTER, ensure_ascii=False, indent=2), file_name="neurometric_evidence_registry.json", mime="application/json")
+
+    with tabs[5]:
+        st.markdown("### Azerbaijani / low-resource validity")
+        st.error("No independently human-annotated Azerbaijani stigma/crisis gold-standard corpus is currently registered in this project. English benchmark scores must not be transferred to Azerbaijani.")
+        st.markdown("**What existing resources can and cannot do**")
+        st.write("DOLLMA, Azerbaijani RoBERTa variants, and cognitive-distortion resources may support language processing or pretraining exploration. They are not stigma/crisis gold standards unless their labels, sampling frame, annotation protocol, and target construct explicitly match this project.")
+        st.markdown("**Required local corpus plan**")
+        st.markdown("1. Define a documented Azerbaijani media sampling frame and date range.\n2. Include language variation, spelling variants, code-switching, dialect and source diversity.\n3. Obtain at least two independent native-speaker annotations using the frozen codebook.\n4. Include lived-experience and local social-science review of difficult cases.\n5. Report category-level reliability and false-negative review, especially for crisis language.\n6. Keep source-level external test material locked and separate from development.")
+        st.caption("No language resource is linked here as a performance claim. Add only primary, verifiable resource records with documented task and dataset properties.")
+
+    with tabs[6]:
+        human_ready = bool(st.session_state.get("ng_human_data_loaded")) and st.session_state.get("ng_human_annotators",0) >= 2
+        overlap_ready = st.session_state.get("ng_human_overlap",0) >= 150
+        alpha_live = st.session_state.get("ng_reliability_alpha")
+        reliability_status = ("Not measured" if alpha_live is None else
+                              ("Descriptive agreement only — independence/blinding not attested" if not (st.session_state.get("ng_independent_attested") and st.session_state.get("ng_blind_attested")) else
+                               "Meets ≥.800 convention" if alpha_live >= .800 else
+                               "Tentative only (.667–.799)" if alpha_live >= .667 else
+                               "Below .667 convention"))
+        locked = _load_locked_registry()
+        locked_ready = bool(locked and locked.get("locked"))
+        protocol_record = st.session_state.get("ng_protocol_record", {})
+        protocol_ready = bool(protocol_record.get("sampling_frame") and protocol_record.get("sampling_dates") and protocol_record.get("inclusion_criteria") and protocol_record.get("exclusion_criteria") and protocol_record.get("annotator_training") and protocol_record.get("consent_privacy_plan"))
+        ethics_ready = protocol_record.get("ethics_status") in {"Approved", "Documented exemption / not required"}
+        eval_ready = bool(locked and locked.get("evaluation_consumed") and locked.get("evaluation_report"))
+        cb_path = _data_dir() / CODEBOOK_FILE
+        codebook_ready = cb_path.exists() and hashlib.sha256(cb_path.read_bytes()).hexdigest() == _codebook_hash()
+        gates = [
+            ("Codebook governance", "Versioned definitions, decision tree, exemplars and hash", "Ready" if codebook_ready else "Not frozen"),
+            ("Independent annotation", "At least two independent annotators; blind coding", "Uploaded in session" if human_ready else "Not supplied"),
+            ("Pilot double-coding", "150–300 overlapping units; reliability before adjudication", "Pilot overlap available" if overlap_ready else "Not demonstrated"),
+            ("Reliability", "κ, AC1, α, bootstrap CIs, category breakdown and disagreement log", reliability_status),
+            ("Locked external test", "Source-level labels frozen; immutable manifest; zero overlap with development sources", "Locked; 0 source overlap" if locked_ready and locked.get("source_overlap_count")==0 else "Not established"),
+            ("One-time performance", "Rule-based engine evaluated once on locked test only", "Recorded" if eval_ready else "Not evaluated"),
+            ("Azerbaijani validity", "Native-speaker gold standard and dialect coverage", "Not established"),
+            ("Crisis safety", "Unified engine, human false-negative audit, verified resources", "Partial infrastructure; audit pending"),
+            ("Lived-experience co-design", "Documented advisory review and response log", "Session log saved" if st.session_state.get("ng_codesign_saved") else "Not documented"),
+            ("Sampling protocol", "Frame, date range, inclusion/exclusion, training, positionality and consent plan", "Protocol documented in session" if protocol_ready else "Not documented"),
+            ("Ethics review", "Approval or documented exemption before real-world data collection", "Recorded: " + str(protocol_record.get("ethics_status")) if ethics_ready else str(protocol_record.get("ethics_status", "Not documented"))),
+        ]
+        st.dataframe(pd.DataFrame(gates, columns=["Gate","Requirement","Live status"]), hide_index=True, use_container_width=True)
+        st.caption("Infrastructure-ready and empirically validated are different states. The dashboard never marks empirical validity as complete merely because tools exist.")
+        st.metric("Empirically validated", "No", help="Requires real human-labelled data, reliability, source-level locked evaluation, and local construct validation.")
 
 
 # =============================================================================
@@ -6096,7 +6346,6 @@ ROUTES = {
     SECTIONS[11]: render_global_framework,
     SECTIONS[12]: render_ethics,
     SECTIONS[16]: render_evidence_lived_experience,
-    SECTIONS[17]: render_research_grade_validation,
 }
 register(ROUTES, SECTIONS)
 
