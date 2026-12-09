@@ -156,7 +156,7 @@ _HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.jpg")
 if _HERO_BG_PATH.exists():
     _hero_b64 = base64.b64encode(_HERO_BG_PATH.read_bytes()).decode("ascii")
     st.markdown(
-        f"<style>.stApp{{background-image:linear-gradient(rgba(245,242,235,.93),rgba(245,242,235,.93)),"
+        f"<style>.stApp{{background-image:linear-gradient(rgba(245,242,235,.30),rgba(245,242,235,.30)),"
         f"url(data:image/jpeg;base64,{_hero_b64});background-size:cover;background-position:center;"
         f"background-attachment:fixed;background-repeat:no-repeat;}}</style>",
         unsafe_allow_html=True,
