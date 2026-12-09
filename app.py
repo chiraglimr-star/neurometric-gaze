@@ -1,5 +1,5 @@
 """
-THE NEUROMETRIC GAZE — Beyond the Unheard (v9.1 · Single-file Streamlit research prototype)
+THE NEUROMETRIC GAZE — Beyond the Unheard (v9.3 · Single-file Streamlit research prototype)
 ============================================================================================
 Created by Agil Chiragli.
 
@@ -7,7 +7,7 @@ Purpose:
   Exploratory research and education on mental-health media representation,
   stigma, lived-experience storytelling, and help-seeking communication.
 
-v9.1 changes:
+v9.3 changes:
   • Crisis/distress is a separate safety signal and theme, not a stigma label.
   • Crisis levels describe textual framing only; they are not clinical risk levels.
   • Lexical tone scores are withheld for crisis-flagged text and sparse evidence.
@@ -30,6 +30,7 @@ promoted to verified by inclusion in this application.
 from __future__ import annotations
 
 import hashlib
+import base64
 import html
 import io
 import json
@@ -84,7 +85,7 @@ BRAND = {
     "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
     "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
 }
-APP_VERSION = "9.1"
+APP_VERSION = "9.3"
 AUTHOR_NAME = "Agil Chiragli"
 SYNTHETIC_SEED = 20260218
 SESSION_TTL_SECONDS = 1800  # 30 minutes of inactivity
@@ -149,6 +150,17 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+# Subtle full-app photographic background. Keep the asset beside app.py in deployment.
+_HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.jpg")
+if _HERO_BG_PATH.exists():
+    _hero_b64 = base64.b64encode(_HERO_BG_PATH.read_bytes()).decode("ascii")
+    st.markdown(
+        f"<style>.stApp{{background-image:linear-gradient(rgba(245,242,235,.93),rgba(245,242,235,.93)),"
+        f"url(data:image/jpeg;base64,{_hero_b64});background-size:cover;background-position:center;"
+        f"background-attachment:fixed;background-repeat:no-repeat;}}</style>",
+        unsafe_allow_html=True,
+    )
 
 
 # =============================================================================
@@ -1041,7 +1053,7 @@ def _analyze_story_text_v3(text: str) -> Dict[str, Any]:
 # v4.0 SCIENTIFIC ENGINE — overrides the legacy v3.2 text-analysis functions
 # =============================================================================
 # =============================================================================
-# v9.1 — CONSOLIDATED SINGLE-FILE RESEARCH PROTOTYPE
+# v9.3 — CONSOLIDATED SINGLE-FILE RESEARCH PROTOTYPE
 # Everything below is intentionally embedded in this app.py; no local module imports.
 # =============================================================================
 from bisect import bisect_left
@@ -2817,7 +2829,7 @@ def render_home() -> None:
                       args=(target,), **STRETCH)
 
     st.divider()
-    st.markdown("### Version 9.1 — methodological changes")
+    st.markdown("### Version 9.3 — research prototype updates")
     st.markdown("""
     - Crisis/distress is a separate theme and safety signal, never automatically classified as stigma.
     - Crisis text suppresses lexical sentiment scoring instead of forcing a misleading positive/negative score.
@@ -5220,7 +5232,7 @@ def render_evidence_lived_experience() -> None:
 
 
 # =============================================================================
-# 22A. RESEARCH-GRADE VALIDATION LAYER (v9.1)
+# 22A. RESEARCH-GRADE VALIDATION LAYER (v9.3)
 # =============================================================================
 
 STIGMA_TAXONOMY = {
@@ -5507,7 +5519,7 @@ def load_evidence_master():
 
 EVIDENCE_MASTER = load_evidence_master()
 for _evidence_row in EVIDENCE_MASTER:
-    _evidence_row.setdefault("verification_level", "Dossier status inherited; primary source not independently re-audited in v9.1")
+    _evidence_row.setdefault("verification_level", "Dossier status inherited; primary source not independently re-audited in v9.3")
     _evidence_row.setdefault("limitations", "No limitations recorded; source-level review required.")
     if str(_evidence_row.get("id", "")).startswith("legacy_library_"):
         _evidence_row["status"] = "U"
@@ -5547,14 +5559,25 @@ def gwet_ac1_nominal(a: pd.Series, b: pd.Series) -> Optional[float]:
     return None if abs(1-pe) < 1e-12 else float((po-pe)/(1-pe))
 
 def bootstrap_agreement_ci(a: pd.Series, b: pd.Series, metric: str,
-                            n_boot: int=2000, seed: int=20261210):
-    """Paired-item bootstrap interval; resamples items rather than coder labels."""
+                            n_boot: int=2000, seed: int=20261210, groups=None):
+    """Paired bootstrap; when groups are supplied, resample whole source clusters."""
     df = pd.DataFrame({"a":a,"b":b}).dropna().reset_index(drop=True)
     if len(df) < 5: return (None,None)
+    if groups is not None:
+        group_series = pd.Series(groups).reset_index(drop=True)
+        if len(group_series) != len(a): return (None,None)
+        valid = pd.DataFrame({"a":a.reset_index(drop=True),"b":b.reset_index(drop=True),
+                              "group":group_series}).dropna().reset_index(drop=True)
+        if valid.group.nunique() < 5: return (None,None)
+    else:
+        valid = df.copy(); valid["group"] = np.arange(len(valid))
+    clusters = valid.group.drop_duplicates().tolist()
     rng = np.random.default_rng(seed); vals=[]
     for _ in range(n_boot):
-        ix = rng.integers(0,len(df),len(df)); x=df.iloc[ix].a; y=df.iloc[ix].b
-        value = cohens_kappa(x,y).get("kappa") if metric=="kappa" else gwet_ac1_nominal(x,y)
+        sampled = rng.choice(clusters, size=len(clusters), replace=True)
+        pieces = [valid[valid.group == g].drop(columns="group") for g in sampled]
+        boot = pd.concat(pieces, ignore_index=True)
+        value = cohens_kappa(boot.a,boot.b).get("kappa") if metric=="kappa" else gwet_ac1_nominal(boot.a,boot.b)
         if value is not None and np.isfinite(value): vals.append(float(value))
     if len(vals) < max(100,int(n_boot*.5)): return (None,None)
     lo,hi=np.percentile(vals,[2.5,97.5]); return float(lo),float(hi)
@@ -5871,28 +5894,31 @@ def validate_annotation_upload(df: pd.DataFrame):
     return clean
 
 
-def bootstrap_alpha_ci(wide: pd.DataFrame, n_boot: int = 1000, seed: int = 20261210):
-    """Paired-unit bootstrap for nominal Krippendorff alpha across all raters."""
+def bootstrap_alpha_ci(wide: pd.DataFrame, n_boot: int = 1000, seed: int = 20261210, groups=None):
+    """Krippendorff alpha CI; resamples complete source clusters when supplied."""
     if wide is None or len(wide) < 5 or wide.shape[1] < 2:
         return (None, None)
     categories = sorted(set(wide.stack().astype(str)))
     catmap = {value: i for i, value in enumerate(categories)}
     matrix = wide.apply(lambda col: col.map(catmap)).to_numpy(dtype=float)
     point = krippendorff_alpha_nominal(matrix)
-    if point is None:
-        return (None, None)
-    rng = np.random.default_rng(seed)
-    vals = []
+    if point is None: return (None, None)
+    if groups is not None:
+        group_series = pd.Series(groups, index=wide.index).reindex(wide.index)
+        if group_series.isna().any() or group_series.nunique() < 5: return (None, None)
+        group_values = group_series.to_numpy()
+    else:
+        group_values = np.arange(len(wide))
+    unique_groups = pd.unique(group_values)
+    rng = np.random.default_rng(seed); vals=[]
     for _ in range(n_boot):
-        ix = rng.integers(0, len(matrix), len(matrix))
+        sampled = rng.choice(unique_groups, size=len(unique_groups), replace=True)
+        ix = np.concatenate([np.flatnonzero(group_values == g) for g in sampled])
         value = krippendorff_alpha_nominal(matrix[ix, :])
-        if value is not None and np.isfinite(value):
-            vals.append(float(value))
-    if len(vals) < max(100, int(n_boot * .5)):
-        return (None, None)
+        if value is not None and np.isfinite(value): vals.append(float(value))
+    if len(vals) < max(100, int(n_boot * .5)): return (None, None)
     lo, hi = np.percentile(vals, [2.5, 97.5])
     return float(lo), float(hi)
-
 
 def _validate_adjudication_upload(df: pd.DataFrame, expected_item_ids):
     required = {"item_id", "adjudicated_label", "adjudicator_id", "adjudicator_notes", "adjudicated_at"}
@@ -5967,7 +5993,7 @@ def crisis_review_tier(text_value: str) -> dict:
 
 def render_evidence_master_hub() -> None:
     _hdr("EVIDENCE PROVENANCE · V/P/U · LIMITATIONS", "Evidence Master Registry",
-         "A single registry for displayed study claims, provenance, and source-level limitations.")
+         "A single registry for displayed study claims, provenance, and source-level limitations. Links are shown only when a usable source URL is recorded; unlocated records are not given placeholder links.")
     st.warning("V/P/U labels are inherited from the supplied evidence dossier. V does not mean that every primary article was independently re-audited during this code update.")
     query = st.text_input("Filter evidence", key="ng_evidence_filter", placeholder="author, topic, year, DOI…")
     for e in EVIDENCE_MASTER:
@@ -5979,8 +6005,11 @@ def render_evidence_master_hub() -> None:
         color = "#5C8581" if status == "V" else ("#D6A56C" if status == "P" else "#B85450")
         result_text = json.dumps(e.get("key_results"), ensure_ascii=False, indent=2)
         limitation = e.get("limitations") or "No limitation recorded; source-level review required."
-        source = e.get("source_url") or e.get("url") or "No source URL recorded."
-        st.markdown(f"<div class='card-teal'><span style='background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:700;'>{esc(status)}</span><p style='margin-top:.65rem;'><strong>{esc(title)}</strong></p><div style='font-size:.83rem;color:#596A7E;'>{esc(str(e.get('design') or 'Design not recorded'))} · N: {esc(str(e.get('n') or 'Not recorded'))}</div><p style='margin-top:.55rem;'><strong>Key result:</strong><br>{esc(result_text)}</p><p><strong>Limitations:</strong> {esc(str(limitation))}</p><p style='font-size:.82rem;'>Verification: {esc(str(e.get('verification_level', 'Dossier status inherited; not independently re-audited in v9.1')))}</p><a href='{esc(str(source))}' target='_blank' rel='noopener noreferrer'>Open recorded source</a></div>", unsafe_allow_html=True)
+        source = e.get("source_url") or e.get("url")
+        source_html = (f"<a href='{esc(str(source))}' target='_blank' rel='noopener noreferrer'>Open primary / indexed source ↗</a>"
+                       if isinstance(source, str) and source.startswith(("https://", "http://"))
+                       else "<span style='color:#8A5A35;'>No source link recorded — bibliographic verification still required.</span>")
+        st.markdown(f"<div class='card-teal'><span style='background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:700;'>{esc(status)}</span><p style='margin-top:.65rem;'><strong>{esc(title)}</strong></p><div style='font-size:.83rem;color:#596A7E;'>{esc(str(e.get('design') or 'Design not recorded'))} · N: {esc(str(e.get('n') or 'Not recorded'))}</div><p style='margin-top:.55rem;'><strong>Key result:</strong><br>{esc(result_text)}</p><p><strong>Limitations:</strong> {esc(str(limitation))}</p><p style='font-size:.82rem;'>Verification: {esc(str(e.get('verification_level', 'Dossier status inherited; not independently re-audited in v9.3')))}</p>{source_html}</div>", unsafe_allow_html=True)
     st.download_button("Download evidence master JSON", data=json.dumps(EVIDENCE_MASTER, ensure_ascii=False, indent=2), file_name="neurometric_evidence_registry.json", mime="application/json")
     st.caption("Legacy EVIDENCE_LIBRARY entries remain U until migrated and checked against primary sources. Each displayed result is accompanied by status and limitations.")
 
@@ -6165,14 +6194,17 @@ def render_research_grade_validation():
                 else:
                     kappa = cohens_kappa(pair[coder_a], pair[coder_b]).get("kappa")
                     ac1 = gwet_ac1_nominal(pair[coder_a], pair[coder_b])
-                    k_ci = bootstrap_agreement_ci(pair[coder_a], pair[coder_b], "kappa")
-                    a_ci = bootstrap_agreement_ci(pair[coder_a], pair[coder_b], "ac1")
+                    _source_by_item = sub.drop_duplicates("item_id").set_index("item_id")["source_id"]
+                    _pair_groups = pair.index.to_series().map(_source_by_item).to_numpy()
+                    k_ci = bootstrap_agreement_ci(pair[coder_a], pair[coder_b], "kappa", groups=_pair_groups)
+                    a_ci = bootstrap_agreement_ci(pair[coder_a], pair[coder_b], "ac1", groups=_pair_groups)
                     # Multi-rater alpha on all annotators, preserving missingness.
                     categories = sorted(set(sub.label.astype(str)))
                     catmap = {v:i for i,v in enumerate(categories)}
                     matrix = wide.apply(lambda col: col.map(catmap)).to_numpy(dtype=float)
                     alpha = krippendorff_alpha_nominal(matrix)
-                    alpha_ci = bootstrap_alpha_ci(wide)
+                    _alpha_groups = wide.index.to_series().map(_source_by_item)
+                    alpha_ci = bootstrap_alpha_ci(wide, groups=_alpha_groups)
                     n_units = int(sub.item_id.nunique())
                     double_coded_pct = 100.0 * overlap / n_units if n_units else 0.0
                     m1,m2,m3,m4 = st.columns(4)
@@ -6180,9 +6212,9 @@ def render_research_grade_validation():
                     m2.metric("Cohen's κ", "—" if kappa is None else f"{kappa:.3f}")
                     m3.metric("Gwet's AC1", "—" if ac1 is None else f"{ac1:.3f}")
                     m4.metric("Krippendorff's α", "—" if alpha is None else f"{alpha:.3f}")
-                    st.write("Cohen κ 95% paired-item bootstrap CI:", "Not estimable" if k_ci[0] is None else f"{k_ci[0]:.3f}–{k_ci[1]:.3f}")
-                    st.write("AC1 95% paired-item bootstrap CI:", "Not estimable" if a_ci[0] is None else f"{a_ci[0]:.3f}–{a_ci[1]:.3f}")
-                    st.write("Krippendorff α 95% item-bootstrap CI:", "Not estimable" if alpha_ci[0] is None else f"{alpha_ci[0]:.3f}–{alpha_ci[1]:.3f}")
+                    st.write("Cohen κ 95% source-cluster bootstrap CI:", "Not estimable" if k_ci[0] is None else f"{k_ci[0]:.3f}–{k_ci[1]:.3f}")
+                    st.write("AC1 95% source-cluster bootstrap CI:", "Not estimable" if a_ci[0] is None else f"{a_ci[0]:.3f}–{a_ci[1]:.3f}")
+                    st.write("Krippendorff α 95% source-cluster bootstrap CI:", "Not estimable" if alpha_ci[0] is None else f"{alpha_ci[0]:.3f}–{alpha_ci[1]:.3f}")
                     st.write("Exact pairwise agreement:", f"{(pair[coder_a] == pair[coder_b]).mean():.3f}")
                     st.write("Double-coded share for selected pair:", f"{double_coded_pct:.1f}% ({overlap}/{n_units} unique units)")
                     st.caption("Interpretation convention: α ≥ .800 supports reliable conclusions; .667–.799 supports tentative conclusions only; < .667 is insufficient for firm conclusions. These are conventions, not substitutes for construct validity.")
@@ -6225,7 +6257,7 @@ def render_research_grade_validation():
             st.info("No human annotation file uploaded. Reliability statistics are not available and are not inferred from software fixtures.")
 
     with tabs[2]:
-        st.markdown("### Immutable source-level external test registry")
+        st.markdown("### Source-level external test registry (local lock; not tamper-proof)")
         st.caption("Required columns: item_id, text, label, source_id, language, codebook_version, annotator_count, adjudication_status. Minimum five independent sources; at least two human annotations per item; final labels must be adjudicated or explicitly have no disagreement.")
         registry = _load_locked_registry()
         data_path, registry_path = _locked_paths()
@@ -6246,7 +6278,7 @@ def render_research_grade_validation():
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Evaluation blocked: {exc}")
-            st.caption("A locked test set is immutable in this app. For durable governance, preserve the manifest and dataset in version control / controlled research storage; hosted app filesystems may be ephemeral.")
+            st.caption("The app enforces a local one-time lock with hashes. This does not prevent a repository owner or host administrator from replacing both files; hosted filesystems may also be ephemeral. Preserve the manifest and dataset in controlled, read-only external storage before claiming an immutable benchmark.")
         else:
             st.warning("No locked external test set exists. Performance reporting is disabled until a codebook is frozen and a source-level labelled set is locked.")
             codebook_path = _data_dir() / CODEBOOK_FILE
@@ -6262,10 +6294,10 @@ def render_research_grade_validation():
                 try:
                     candidate = pd.read_csv(io.BytesIO(lock_up.getvalue()), keep_default_na=True)
                     st.write(f"Candidate: {len(candidate)} rows · columns: {', '.join(candidate.columns)}")
-                    if st.button("Lock this test set permanently", key="ng_lock_test_btn", disabled=not (codebook_path.exists() and dev_sources and lock_independent and lock_blind)):
+                    if st.button("Register locked test set (local app storage)", key="ng_lock_test_btn", disabled=not (codebook_path.exists() and dev_sources and lock_independent and lock_blind)):
                         manifest = _lock_test_set(candidate, _codebook_hash(), development_source_ids=dev_sources,
                                                   attestations={"independent_annotators":lock_independent,"blind_coding":lock_blind})
-                        st.success("Test set locked. This app will refuse overwrite and permit only one evaluation.")
+                        st.success("Test set registered locally. The app blocks overwrite and repeat evaluation in this deployment, but this is not an externally immutable or tamper-proof benchmark. Export the manifest and preserve the dataset in controlled read-only storage.")
                         st.json(manifest)
                         st.rerun()
                 except Exception as exc:
@@ -6294,7 +6326,7 @@ def render_research_grade_validation():
         for e in EVIDENCE_MASTER:
             rows.append({"Study":f"{e.get('authors') or 'Unknown authors'} ({e.get('year') or 'n.d.'})",
                          "Status":e.get("status","U"),
-                         "Verification level":e.get("verification_level", "Dossier status inherited; not independently re-audited in v9.1"),
+                         "Verification level":e.get("verification_level", "Dossier status inherited; not independently re-audited in v9.3"),
                          "Design":e.get("design"), "N":e.get("n"),
                          "Key result":json.dumps(e.get("key_results"), ensure_ascii=False)[:500],
                          "Limitations":e.get("limitations") or "No limitation recorded — source review required.",
