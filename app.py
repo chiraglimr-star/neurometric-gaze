@@ -82,8 +82,8 @@ st.set_page_config(
 )
 
 BRAND = {
-    "ivory": "#E5DCCB", "navy": "#081013", "teal": "#6D8584",
-    "amber": "#BD9470", "muted": "#1A272B", "danger": "#C47D72",
+    "ivory": "#F5F2EB", "navy": "#101D2C", "teal": "#8EB6B0",
+    "amber": "#D6A56C", "muted": "#425061", "danger": "#C47D72",
 }
 APP_VERSION = "9.3"
 AUTHOR_NAME = "Agil Chiragli"
@@ -110,36 +110,36 @@ UNSELECTED = "— Select —"
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap');
     :root {
-      --ink:#081013; --ink-2:#0B1519; --surface:#0E1A1E; --surface-2:#132024;
-      --surface-3:#1A272B; --line:rgba(214,203,184,.18); --ivory:#E5DCCB;
-      --paper:#D6CBB8; --muted:#B2A287; --copper:#BD9470; --copper-deep:#8C7A61;
-      --slate:#819092; --slate-dark:#4A585D; --danger:#C47D72;
+      --ink:#101D2C; --ink-2:#14243A; --surface:#1B2C3B; --surface-2:#1B2C3B;
+      --surface-3:#243747; --line:rgba(66,80,97,.72); --ivory:#F5F2EB;
+      --paper:#B9C9CC; --muted:#8EB6B0; --copper:#D6A56C; --copper-deep:#B98955;
+      --slate:#8EB6B0; --slate-dark:#425061; --danger:#C47D72;
     }
     html, body, [class*="css"] { font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; }
     .stApp { background-color:var(--ink); color:var(--paper); }
     [data-testid="stAppViewContainer"] { background:transparent !important; }
     .block-container { padding-top:2.1rem; padding-bottom:4rem; max-width:1280px; }
-    h1,h2,h3,h4,h5,h6 { font-family:'Instrument Serif',Georgia,serif !important; color:var(--ivory) !important; font-weight:400 !important; letter-spacing:-.25px; }
+    h1,h2,h3,h4,h5,h6 { font-family:'Cormorant Garamond',Georgia,serif !important; color:var(--ivory) !important; font-weight:500 !important; letter-spacing:-.25px; }
     h1 { font-size:3rem !important; line-height:1.08; }
     h2 { font-size:2.15rem !important; line-height:1.16; }
     h3 { font-size:1.55rem !important; line-height:1.22; }
     p, li, label, .stMarkdown, [data-testid="stCaptionContainer"] { color:var(--paper); }
     .stMarkdown a, a { color:var(--copper) !important; text-decoration-color:rgba(189,148,112,.55); }
-    [data-testid="stSidebar"] { background:linear-gradient(180deg,#0B1519,#0E1A1E 65%,#132024); border-right:1px solid var(--line); }
+    [data-testid="stSidebar"] { background:rgba(20,36,58,.97); border-right:1px solid var(--line); }
     [data-testid="stSidebar"] * { color:var(--paper); }
     [data-testid="stSidebar"] [aria-current="page"], [data-testid="stSidebar"] button:hover { background:rgba(189,148,112,.13); }
-    div[data-testid="stMetric"] { background:rgba(19,32,36,.94); border:1px solid var(--line); border-top:2px solid var(--copper); padding:16px 18px; border-radius:9px; }
+    div[data-testid="stMetric"] { background:rgba(27,44,59,.94); border:1px solid var(--line); border-top:2px solid var(--copper); padding:16px 18px; border-radius:9px; }
     div[data-testid="stMetric"] label { color:var(--muted) !important; font-size:.82rem !important; }
     div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:var(--ivory) !important; font-weight:600 !important; }
     .kicker,.hero-kicker { text-transform:uppercase; letter-spacing:.17em; font-size:.74rem; font-weight:700; color:var(--copper); margin-bottom:.4rem; }
-    .card-amber,.card-teal,.story-card { background:rgba(14,26,30,.94); border:1px solid var(--line); border-radius:9px; padding:1.2rem 1.4rem; margin-bottom:1rem; color:var(--paper); box-shadow:0 8px 24px rgba(0,0,0,.12); }
+    .card-amber,.card-teal,.story-card { background:rgba(27,44,59,.94); border:1px solid var(--line); border-radius:9px; padding:1.2rem 1.4rem; margin-bottom:1rem; color:var(--paper); box-shadow:0 8px 24px rgba(0,0,0,.12); }
     .card-amber { border-left:3px solid var(--copper); }
     .card-teal,.story-card { border-left:3px solid var(--slate); }
     .card-teal *, .card-amber *, .story-card * { color:var(--paper); }
     .story-card.amber { border-left-color:var(--copper); }
-    .pull-quote { background:rgba(19,32,36,.96); border-left:3px solid var(--copper); padding:1rem 1.3rem; border-radius:0 7px 7px 0; font-style:italic; color:var(--ivory); margin:.9rem 0 1.1rem; font-family:'Instrument Serif',serif; font-size:1.25rem; }
+    .pull-quote { background:rgba(27,44,59,.96); border-left:3px solid var(--copper); padding:1rem 1.3rem; border-radius:0 7px 7px 0; font-style:italic; color:var(--ivory); margin:.9rem 0 1.1rem; font-family:'Cormorant Garamond',serif; font-size:1.45rem; }
     .tag-teal,.tag-amber { display:inline-block; color:var(--ivory); border-radius:999px; padding:.18rem .65rem; font-size:.74rem; font-weight:600; margin-right:.35rem; margin-bottom:.35rem; }
     .tag-teal { background:rgba(109,133,132,.18); border:1px solid rgba(129,144,146,.42); }
     .tag-amber { background:rgba(189,148,112,.15); border:1px solid rgba(189,148,112,.48); }
@@ -148,25 +148,27 @@ st.markdown(
     .danger-box { background:rgba(196,125,114,.12); border-left:3px solid var(--danger); }
     .success-box { background:rgba(109,133,132,.13); border-left:3px solid var(--slate); }
     .xai-box { background:rgba(11,21,25,.96); border:1px solid var(--line); border-radius:7px; padding:.9rem 1.1rem; margin:.7rem 0; font-family:'Courier New',monospace; font-size:.85rem; line-height:1.55; color:var(--paper); word-break:break-all; }
-    .hero { text-align:center; padding:3rem 1rem 2.5rem; border-bottom:1px solid var(--line); margin-bottom:2rem; }
-    .hero-title { font-family:'Instrument Serif',serif; font-size:4rem; line-height:1.05; margin:1rem 0; color:var(--ivory); }
-    .hero-sub { font-size:1.08rem; color:var(--muted); max-width:720px; margin:0 auto; line-height:1.7; }
-    .stButton > button, .stDownloadButton > button { background:var(--copper-deep); color:#FFF8EF; border:1px solid rgba(214,179,146,.35); border-radius:7px; padding:.52rem 1.25rem; font-weight:600; }
-    .stButton > button:hover, .stDownloadButton > button:hover { background:var(--copper); color:#081013; border-color:var(--copper); }
-    input, textarea, [data-baseweb="input"], [data-baseweb="select"] > div { background-color:#132024 !important; color:var(--ivory) !important; border-color:rgba(214,203,184,.25) !important; }
-    [data-baseweb="popover"], [data-baseweb="menu"] { background:#132024 !important; }
+    .hero { text-align:left; max-width:780px; padding:3.5rem 1rem 3rem; border-bottom:1px solid var(--line); margin:0 auto 2rem 0; }
+    .hero-title { font-family:'Cormorant Garamond',Georgia,serif; font-size:4.25rem; font-weight:500; line-height:.98; letter-spacing:-1.2px; margin:.45rem 0 .2rem; color:var(--ivory); }
+    .hero-subtitle { color:var(--copper); font-family:'Inter',sans-serif; font-size:.82rem; font-weight:600; letter-spacing:.25em; text-transform:uppercase; margin:.45rem 0 1.5rem; }
+    .hero-quote { color:var(--ivory); font-family:'Cormorant Garamond',Georgia,serif; font-size:1.8rem; font-style:italic; font-weight:500; line-height:1.28; max-width:650px; margin:0; text-shadow:0 1px 12px rgba(0,0,0,.35); }
+    .hero-attribution { color:var(--muted); font-family:'Inter',sans-serif; font-size:.68rem; letter-spacing:.16em; text-transform:uppercase; margin-top:1.15rem; }
+    .stButton > button, .stDownloadButton > button { background:var(--copper-deep); color:#F5F2EB; border:1px solid rgba(214,179,146,.35); border-radius:7px; padding:.52rem 1.25rem; font-weight:600; }
+    .stButton > button:hover, .stDownloadButton > button:hover { background:var(--copper); color:#101D2C; border-color:var(--copper); }
+    input, textarea, [data-baseweb="input"], [data-baseweb="select"] > div { background-color:#1B2C3B !important; color:var(--ivory) !important; border-color:rgba(214,203,184,.25) !important; }
+    [data-baseweb="popover"], [data-baseweb="menu"] { background:#1B2C3B !important; }
     [role="option"], [role="listbox"] * { color:var(--ivory) !important; }
-    [data-testid="stExpander"] { background:rgba(14,26,30,.88); border:1px solid var(--line); border-radius:8px; }
+    [data-testid="stExpander"] { background:rgba(27,44,59,.92); border:1px solid var(--line); border-radius:8px; }
     [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color:var(--ivory) !important; }
-    [data-testid="stDataFrame"], [data-testid="stTable"] { background:rgba(14,26,30,.96); }
+    [data-testid="stDataFrame"], [data-testid="stTable"] { background:rgba(27,44,59,.96); }
     [data-testid="stTabs"] button { color:var(--muted) !important; }
     [data-testid="stTabs"] button[aria-selected="true"] { color:var(--ivory) !important; border-bottom-color:var(--copper) !important; }
-    [data-testid="stAlert"] { background:rgba(19,32,36,.96); color:var(--paper); border:1px solid var(--line); }
+    [data-testid="stAlert"] { background:rgba(27,44,59,.96); color:var(--paper); border:1px solid var(--line); }
     [data-testid="stProgress"] > div > div { background:var(--copper); }
     hr { border-color:var(--line); }
     #MainMenu, footer { visibility:hidden; }
-    header[data-testid="stHeader"] { background:rgba(8,16,19,.35); }
-    @media (max-width: 768px) { h1 {font-size:2.35rem !important;} .hero-title {font-size:2.7rem;} }
+    header[data-testid="stHeader"] { background:rgba(16,29,44,.28); }
+    @media (max-width: 768px) { h1 {font-size:2.35rem !important;} .hero {padding:2.2rem .4rem 2rem;} .hero-title {font-size:2.5rem;} .hero-quote {font-size:1.5rem;} }
     </style>
     """,
     unsafe_allow_html=True,
@@ -320,7 +322,7 @@ EVIDENCE_LIBRARY = [
      "key_finding": "Do not treat as an established validated instrument until the preprint, dataset, scoring guide and psychometric results are independently checked."},
 ]
 LEVEL_LABEL = {"high": "Peer-reviewed review / meta-analysis / RCT", "med": "Primary study / co-design / instrument / preprint"}
-LEVEL_COLOR = {"high": "#6D8584", "med": "#BD9470"}
+LEVEL_COLOR = {"high": "#8EB6B0", "med": "#D6A56C"}
 
 QUIZ_ITEMS = [
     {"id": "q1", "text": "I hesitate to tell others when I am struggling emotionally.", "dim": "disclosure"},
@@ -822,7 +824,7 @@ def style_plotly(fig: go.Figure, height: int = 380) -> go.Figure:
 
 def synth_banner(text: str = "SYNTHETIC / ILLUSTRATIVE DATA — not real participants") -> None:
     st.markdown(
-        f'<div style="background:#BD9470;color:white;padding:.65rem 1.1rem;border-radius:8px;'
+        f'<div style="background:#D6A56C;color:white;padding:.65rem 1.1rem;border-radius:8px;'
         f'font-size:.84rem;font-weight:600;margin:1rem 0;">⚠ {esc(text)}</div>',
         unsafe_allow_html=True,
     )
@@ -2296,7 +2298,7 @@ def _load_data() -> pd.DataFrame | None:
         st.error("Could not read the CSV.")
         return None
     if st.checkbox("Use SYNTHETIC demo data (n = 360 respondents × 2 waves)", value=True, key="lab4_syn"):
-        st.markdown('<div style="background:#BD9470;color:white;padding:.6rem 1rem;border-radius:8px;font-weight:600;">'
+        st.markdown('<div style="background:#D6A56C;color:white;padding:.6rem 1rem;border-radius:8px;font-weight:600;">'
                     '⚠ SYNTHETIC DATA — generated to demonstrate the workflow; results say nothing about real people.</div>',
                     unsafe_allow_html=True)
         return synthetic_survey()
@@ -2821,11 +2823,10 @@ def render_home() -> None:
         """
         <div class="hero">
             <div class="hero-kicker">GLOBAL · MENTAL HEALTH · STORYTELLING · RESEARCH</div>
-            <div class="hero-title">What remains<br>unheard?</div>
-            <p class="hero-sub" style="max-width:900px;font-family:'Instrument Serif',Georgia,serif;font-size:1.55rem;line-height:1.45;color:#081013;font-style:italic;">
-                “Perhaps the deepest injustice is not that a person is misunderstood, but that the world mistakes its own inability to understand them for the truth about who they are.”
-            </p>
-            <p style="color:#6D8584;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;margin-top:1rem;">A research principle · The Neurometric Gaze</p>
+            <div class="hero-title">THE NEUROMETRIC GAZE</div>
+            <div class="hero-subtitle">BEYOND THE UNHEARD</div>
+            <p class="hero-quote">“Perhaps the deepest injustice is not that a person is misunderstood, but that the world mistakes its own inability to understand them for the truth about who they are.”</p>
+            <p class="hero-attribution">A research principle · Communication, perception & lived experience</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -4111,7 +4112,7 @@ def render_story_builder() -> None:
              for k, v in sorted(analysis["themes"].items(), key=lambda x: -x[1])]
         )
         fig = px.bar(theme_df, x="Hits", y="Theme", orientation="h", color="Hits",
-                     color_continuous_scale=["#1A272B", "#6D8584", "#081013"], text="Hits")
+                     color_continuous_scale=["#425061", "#8EB6B0", "#101D2C"], text="Hits")
         fig.update_traces(textposition="outside")
         fig.update_layout(coloraxis_showscale=False, yaxis=dict(autorange="reversed"))
         st.plotly_chart(style_plotly(fig, 340), **STRETCH)
@@ -4124,8 +4125,8 @@ def render_story_builder() -> None:
         "Words": [pos, neg, max(0, analysis["n_words"] - pos - neg)],
     })
     fig2 = px.pie(tone_df, names="Tone", values="Words", color="Tone", hole=0.55,
-                  color_discrete_map={"Positive words": "#6D8584", "Negative words": "#C47D72",
-                                       "Other words": "#1A272B"})
+                  color_discrete_map={"Positive words": "#8EB6B0", "Negative words": "#C47D72",
+                                       "Other words": "#425061"})
     fig2.update_traces(textposition="inside", textinfo="percent")
     st.plotly_chart(style_plotly(fig2, 340), **STRETCH)
 
@@ -4179,7 +4180,7 @@ def render_story_builder() -> None:
                     f'<div class="card-teal">'
                     f'<div class="kicker">Evidence status: {esc(status)} · {esc(str(ref.get("design") or "Design not recorded"))}</div>'
                     f'<strong>{esc(str(ref.get("title") or ref.get("authors") or "Untitled source"))}</strong><br>'
-                    f'<span style="color:#6D8584;font-size:.86rem;">'
+                    f'<span style="color:#8EB6B0;font-size:.86rem;">'
                     f'{esc(str(ref.get("authors") or "Unknown authors"))} ({esc(str(ref.get("year") or "n.d."))})</span>'
                     f'<p style="margin-top:.6rem;">{esc(str(finding))}</p>'
                     f'<p><strong>Limitations:</strong> {esc(str(limitation))}</p>'
@@ -4337,9 +4338,9 @@ def render_media_coding() -> None:
     st.markdown(
         f'<div class="card-amber">'
         f'<div class="kicker">HEADLINE {idx + 1} / {len(CODING_HEADLINES)} · {esc(hl["country"])}</div>'
-        f'<div style="font-family:Instrument Serif,serif;font-size:1.5rem;margin-top:.6rem;'
+        f'<div style="font-family:Cormorant Garamond,serif;font-size:1.5rem;margin-top:.6rem;'
         f'line-height:1.4;">{esc(hl["title"])}</div>'
-        f'<div style="color:#6D8584;font-size:.82rem;margin-top:.5rem;">{esc(hl["source"])}</div></div>',
+        f'<div style="color:#8EB6B0;font-size:.82rem;margin-top:.5rem;">{esc(hl["source"])}</div></div>',
         unsafe_allow_html=True,
     )
     st.caption("Which codes are present in this headline? Select any number (including none).")
@@ -4424,7 +4425,7 @@ def render_story_library() -> None:
             f'<span class="tag-amber">{esc(top)}</span>'
             f'<span class="tag-teal">Tone: {esc(analysis.get("tone", "—"))}</span>'
             f'<p style="margin-top:.8rem;line-height:1.7;">{esc(story["text"])}</p>'
-            f'<div style="color:#6D8584;font-size:.8rem;margin-top:.6rem;">'
+            f'<div style="color:#8EB6B0;font-size:.8rem;margin-top:.6rem;">'
             f'{esc(story["timestamp"][:10])} · '
             f'SHA-256: <code>{esc(story.get("sha256", "—")[:12])}…</code></div></div>',
             unsafe_allow_html=True,
@@ -4519,8 +4520,8 @@ def render_intervention_simulator() -> None:
         bv = [before[k] for k, _ in INT_ITEMS]
         av = [after[k] for k, _ in INT_ITEMS]
         fig = go.Figure()
-        fig.add_trace(go.Bar(name="T0 (before)", x=INT_LABELS, y=bv, marker_color="#BD9470"))
-        fig.add_trace(go.Bar(name="T1 (after)", x=INT_LABELS, y=av, marker_color="#6D8584"))
+        fig.add_trace(go.Bar(name="T0 (before)", x=INT_LABELS, y=bv, marker_color="#D6A56C"))
+        fig.add_trace(go.Bar(name="T1 (after)", x=INT_LABELS, y=av, marker_color="#8EB6B0"))
         fig.update_layout(barmode="group", yaxis_title="Score (1–7)", yaxis_range=[0, 7.5])
         st.plotly_chart(style_plotly(fig, 380), **STRETCH)
 
@@ -4593,7 +4594,7 @@ def render_global_pulse() -> None:
         theme_df = pd.DataFrame(
             [{"Theme": k, "Hits": v} for k, v in sorted(all_themes.items(), key=lambda x: -x[1])])
         fig = px.bar(theme_df, x="Hits", y="Theme", orientation="h", color="Hits", text="Hits",
-                     color_continuous_scale=["#1A272B", "#6D8584", "#081013"])
+                     color_continuous_scale=["#425061", "#8EB6B0", "#101D2C"])
         fig.update_traces(textposition="outside")
         fig.update_layout(coloraxis_showscale=False, yaxis=dict(autorange="reversed"))
         st.plotly_chart(style_plotly(fig, 380), **STRETCH)
@@ -4606,7 +4607,7 @@ def render_global_pulse() -> None:
         quiz_df = pd.DataFrame(
             [{"Dimension": QUIZ_DIMENSIONS[k], "Score": v} for k, v in quiz_results.items()])
         fig2 = px.bar(quiz_df, x="Score", y="Dimension", orientation="h", color="Score", text="Score",
-                      color_continuous_scale=["#1A272B", "#6D8584", "#081013"])
+                      color_continuous_scale=["#425061", "#8EB6B0", "#101D2C"])
         fig2.update_traces(texttemplate="%{text:.0f}", textposition="outside")
         fig2.update_layout(coloraxis_showscale=False, xaxis_range=[0, 105],
                             yaxis=dict(autorange="reversed"))
@@ -4892,7 +4893,7 @@ def render_media_observatory() -> None:
             f'<span class="tag-teal">{esc(row["country"])}</span>'
             f'<span class="tag-amber">{row["n_codes"]} codes</span>'
             f'<p style="margin-top:.5rem;font-style:italic;">{esc(row["headline"])}</p>'
-            f'<p style="font-family:monospace;font-size:.82rem;color:#6D8584;">'
+            f'<p style="font-family:monospace;font-size:.82rem;color:#8EB6B0;">'
             f'Active codes: {esc(", ".join(row["codes_active"]) or "none")}</p></div>',
             unsafe_allow_html=True,
         )
@@ -4909,7 +4910,7 @@ def render_media_observatory() -> None:
     fig.add_trace(go.Bar(name="Stigma frame rate", x=pivot["country"],
                          y=pivot["stigma_rate"], marker_color="#C47D72"))
     fig.add_trace(go.Bar(name="Anti-stigma frame rate", x=pivot["country"],
-                         y=pivot["anti_rate"], marker_color="#6D8584"))
+                         y=pivot["anti_rate"], marker_color="#8EB6B0"))
     fig.update_layout(barmode="group", yaxis_title="Proportion of headlines",
                       yaxis_range=[0, 1.05])
     st.plotly_chart(style_plotly(fig, 360), **STRETCH)
@@ -4984,7 +4985,7 @@ def render_validation_protocol() -> None:
         per_code["agreement_pct"] = (per_code["agreement"] * 100).round(1)
         fig = px.bar(per_code, x="code", y="agreement_pct",
                      color="agreement_pct",
-                     color_continuous_scale=["#C47D72", "#BD9470", "#6D8584"],
+                     color_continuous_scale=["#C47D72", "#D6A56C", "#8EB6B0"],
                      text="agreement_pct")
         fig.update_traces(texttemplate="%{text:.0f}%", textposition="outside")
         fig.update_layout(coloraxis_showscale=False,
@@ -6026,14 +6027,14 @@ def render_evidence_master_hub() -> None:
         if query and query.lower() not in blob:
             continue
         status = str(e.get("status", "U"))
-        color = "#6D8584" if status == "V" else ("#BD9470" if status == "P" else "#C47D72")
+        color = "#8EB6B0" if status == "V" else ("#D6A56C" if status == "P" else "#C47D72")
         result_text = json.dumps(e.get("key_results"), ensure_ascii=False, indent=2)
         limitation = e.get("limitations") or "No limitation recorded; source-level review required."
         source = e.get("source_url") or e.get("url")
         source_html = (f"<a href='{esc(str(source))}' target='_blank' rel='noopener noreferrer'>Open primary / indexed source ↗</a>"
                        if isinstance(source, str) and source.startswith(("https://", "http://"))
                        else "<span style='color:#8A5A35;'>No source link recorded — bibliographic verification still required.</span>")
-        st.markdown(f"<div class='card-teal'><span style='background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:700;'>{esc(status)}</span><p style='margin-top:.65rem;'><strong>{esc(title)}</strong></p><div style='font-size:.83rem;color:#B2A287;'>{esc(str(e.get('design') or 'Design not recorded'))} · N: {esc(str(e.get('n') or 'Not recorded'))}</div><p style='margin-top:.55rem;'><strong>Key result:</strong><br>{esc(result_text)}</p><p><strong>Limitations:</strong> {esc(str(limitation))}</p><p style='font-size:.82rem;'>Verification: {esc(str(e.get('verification_level', 'Dossier status inherited; not independently re-audited in v9.3')))}</p>{source_html}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='card-teal'><span style='background:{color};color:white;padding:2px 10px;border-radius:10px;font-size:.72rem;font-weight:700;'>{esc(status)}</span><p style='margin-top:.65rem;'><strong>{esc(title)}</strong></p><div style='font-size:.83rem;color:#B9C9CC;'>{esc(str(e.get('design') or 'Design not recorded'))} · N: {esc(str(e.get('n') or 'Not recorded'))}</div><p style='margin-top:.55rem;'><strong>Key result:</strong><br>{esc(result_text)}</p><p><strong>Limitations:</strong> {esc(str(limitation))}</p><p style='font-size:.82rem;'>Verification: {esc(str(e.get('verification_level', 'Dossier status inherited; not independently re-audited in v9.3')))}</p>{source_html}</div>", unsafe_allow_html=True)
     st.download_button("Download evidence master JSON", data=json.dumps(EVIDENCE_MASTER, ensure_ascii=False, indent=2), file_name="neurometric_evidence_registry.json", mime="application/json")
     st.caption("Legacy EVIDENCE_LIBRARY entries remain U until migrated and checked against primary sources. Each displayed result is accompanied by status and limitations.")
 
@@ -6410,11 +6411,11 @@ def render_research_grade_validation():
 with st.sidebar:
     st.markdown(
         '<div style="padding:.5rem 0 1.2rem 0;"><div class="kicker">THE NEUROMETRIC GAZE</div>'
-        '<div style="font-family:Instrument Serif,serif;font-size:1.15rem;margin-top:.3rem;">'
+        '<div style="font-family:Cormorant Garamond,serif;font-size:1.15rem;margin-top:.3rem;">'
         'Beyond the Unheard</div>'
-        f'<div style="color:#6D8584;font-size:.72rem;margin-top:.3rem;">'
+        f'<div style="color:#8EB6B0;font-size:.72rem;margin-top:.3rem;">'
         f'Research Edition · v{APP_VERSION}</div>'
-        f'<div style="color:#6D8584;font-size:.72rem;margin-top:.2rem;">Created by {esc(AUTHOR_NAME)}</div></div>',
+        f'<div style="color:#8EB6B0;font-size:.72rem;margin-top:.2rem;">Created by {esc(AUTHOR_NAME)}</div></div>',
         unsafe_allow_html=True,
     )
     st.markdown("---")
