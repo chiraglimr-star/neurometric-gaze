@@ -82,8 +82,8 @@ st.set_page_config(
 )
 
 BRAND = {
-    "ivory": "#F5F2EB", "navy": "#14243A", "teal": "#5C8581",
-    "amber": "#D6A56C", "muted": "#EBE6DC", "danger": "#B85450",
+    "ivory": "#E5DCCB", "navy": "#081013", "teal": "#6D8584",
+    "amber": "#BD9470", "muted": "#1A272B", "danger": "#C47D72",
 }
 APP_VERSION = "9.3"
 AUTHOR_NAME = "Agil Chiragli"
@@ -111,52 +111,73 @@ st.markdown(
     """
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap');
-    .stApp { background-color:#F5F2EB; color:#14243A; font-family:'Inter',-apple-system,sans-serif; }
-    .block-container { padding-top:2rem; padding-bottom:4rem; max-width:1280px; }
-    h1,h2,h3,h4 { font-family:'Instrument Serif',Georgia,serif; color:#14243A; font-weight:400; letter-spacing:-0.3px; }
-    h1 { font-size:3rem; line-height:1.07; margin-bottom:.4rem; }
-    h2 { font-size:2rem; line-height:1.15; }
-    h3 { font-size:1.4rem; line-height:1.25; }
-    p, li, label, .stMarkdown { color:#1E314B; }
-    [data-testid="stSidebar"] { background-color:#ECE7DC; border-right:1px solid rgba(20,36,58,.14); }
-    div[data-testid="stMetric"] { background:#FFF; border:1px solid rgba(20,36,58,.13); border-top:3px solid #5C8581; padding:15px 18px; border-radius:10px; }
-    div[data-testid="stMetric"] label { color:#485C76 !important; font-size:.82rem !important; }
-    div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:#14243A !important; font-weight:600 !important; }
-    .kicker { text-transform:uppercase; letter-spacing:.14em; font-size:.76rem; font-weight:700; color:#5C8581; margin-bottom:.35rem; }
-    .card-amber, .card-teal { background:#FFF; border:1px solid rgba(20,36,58,.13); border-radius:10px; padding:1.2rem 1.4rem; margin-bottom:1rem; }
-    .card-amber { border-left:4px solid #D6A56C; }
-    .card-teal  { border-left:4px solid #5C8581; }
-    .pull-quote { background:#EFECE4; border-left:4px solid #14243A; padding:1rem 1.3rem; border-radius:0 8px 8px 0; font-style:italic; color:#14243A; margin:.9rem 0 1.1rem; font-family:'Instrument Serif',serif; font-size:1.15rem; }
-    .tag-teal, .tag-amber { display:inline-block; color:#14243A; border-radius:999px; padding:.18rem .65rem; font-size:.74rem; font-weight:600; margin-right:.35rem; margin-bottom:.35rem; }
-    .tag-teal  { background:rgba(92,133,129,.15); border:1px solid rgba(92,133,129,.38); }
-    .tag-amber { background:rgba(214,165,108,.24); border:1px solid rgba(214,165,108,.58); }
-    .info-box, .danger-box, .success-box { padding:.95rem 1.25rem; border-radius:8px; margin:1rem 0; font-size:.93rem; line-height:1.6; }
-    .info-box    { background:#EBE6DC; border-left:4px solid #D6A56C; }
-    .danger-box  { background:#F8E5E3; border-left:4px solid #B85450; }
-    .success-box { background:#E6F0EE; border-left:4px solid #5C8581; }
-    .xai-box { background:#F0F3F7; border:1px solid rgba(20,36,58,.15); border-radius:8px; padding:.9rem 1.1rem; margin:.7rem 0; font-family:'Courier New',monospace; font-size:.85rem; line-height:1.55; color:#14243A; word-break:break-all; }
-    .hero { text-align:center; padding:3rem 1rem 2.5rem; border-bottom:1px solid #EBE6DC; margin-bottom:2rem; }
-    .hero-kicker { color:#5C8581; letter-spacing:.3em; font-size:.72rem; font-weight:600; }
-    .hero-title { font-family:'Instrument Serif',serif; font-size:4rem; line-height:1.05; margin:1rem 0; color:#14243A; }
-    .hero-sub { font-size:1.1rem; color:#5C8581; max-width:720px; margin:0 auto; line-height:1.6; }
-    .story-card { background:#FFF; border-left:4px solid #5C8581; border-radius:10px; padding:1.3rem 1.5rem; margin-bottom:1rem; box-shadow:0 2px 8px rgba(20,36,58,.04); }
-    .story-card.amber { border-left-color:#D6A56C; }
-    .stButton > button { background-color:#14243A; color:#F5F2EB; border:none; border-radius:8px; padding:.5rem 1.3rem; font-weight:500; }
-    .stButton > button:hover { background-color:#5C8581; color:#fff; }
-    hr { border-color:#EBE6DC; }
+    :root {
+      --ink:#081013; --ink-2:#0B1519; --surface:#0E1A1E; --surface-2:#132024;
+      --surface-3:#1A272B; --line:rgba(214,203,184,.18); --ivory:#E5DCCB;
+      --paper:#D6CBB8; --muted:#B2A287; --copper:#BD9470; --copper-deep:#8C7A61;
+      --slate:#819092; --slate-dark:#4A585D; --danger:#C47D72;
+    }
+    html, body, [class*="css"] { font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; }
+    .stApp { background-color:var(--ink); color:var(--paper); }
+    [data-testid="stAppViewContainer"] { background:linear-gradient(115deg,rgba(8,16,19,.97),rgba(11,21,25,.94) 55%,rgba(19,32,36,.92)); }
+    .block-container { padding-top:2.1rem; padding-bottom:4rem; max-width:1280px; }
+    h1,h2,h3,h4,h5,h6 { font-family:'Instrument Serif',Georgia,serif !important; color:var(--ivory) !important; font-weight:400 !important; letter-spacing:-.25px; }
+    h1 { font-size:3rem !important; line-height:1.08; }
+    h2 { font-size:2.15rem !important; line-height:1.16; }
+    h3 { font-size:1.55rem !important; line-height:1.22; }
+    p, li, label, .stMarkdown, [data-testid="stCaptionContainer"] { color:var(--paper); }
+    .stMarkdown a, a { color:var(--copper) !important; text-decoration-color:rgba(189,148,112,.55); }
+    [data-testid="stSidebar"] { background:linear-gradient(180deg,#0B1519,#0E1A1E 65%,#132024); border-right:1px solid var(--line); }
+    [data-testid="stSidebar"] * { color:var(--paper); }
+    [data-testid="stSidebar"] [aria-current="page"], [data-testid="stSidebar"] button:hover { background:rgba(189,148,112,.13); }
+    div[data-testid="stMetric"] { background:rgba(19,32,36,.94); border:1px solid var(--line); border-top:2px solid var(--copper); padding:16px 18px; border-radius:9px; }
+    div[data-testid="stMetric"] label { color:var(--muted) !important; font-size:.82rem !important; }
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:var(--ivory) !important; font-weight:600 !important; }
+    .kicker,.hero-kicker { text-transform:uppercase; letter-spacing:.17em; font-size:.74rem; font-weight:700; color:var(--copper); margin-bottom:.4rem; }
+    .card-amber,.card-teal,.story-card { background:rgba(14,26,30,.94); border:1px solid var(--line); border-radius:9px; padding:1.2rem 1.4rem; margin-bottom:1rem; color:var(--paper); box-shadow:0 8px 24px rgba(0,0,0,.12); }
+    .card-amber { border-left:3px solid var(--copper); }
+    .card-teal,.story-card { border-left:3px solid var(--slate); }
+    .card-teal *, .card-amber *, .story-card * { color:var(--paper); }
+    .story-card.amber { border-left-color:var(--copper); }
+    .pull-quote { background:rgba(19,32,36,.96); border-left:3px solid var(--copper); padding:1rem 1.3rem; border-radius:0 7px 7px 0; font-style:italic; color:var(--ivory); margin:.9rem 0 1.1rem; font-family:'Instrument Serif',serif; font-size:1.25rem; }
+    .tag-teal,.tag-amber { display:inline-block; color:var(--ivory); border-radius:999px; padding:.18rem .65rem; font-size:.74rem; font-weight:600; margin-right:.35rem; margin-bottom:.35rem; }
+    .tag-teal { background:rgba(109,133,132,.18); border:1px solid rgba(129,144,146,.42); }
+    .tag-amber { background:rgba(189,148,112,.15); border:1px solid rgba(189,148,112,.48); }
+    .info-box,.danger-box,.success-box { padding:.95rem 1.25rem; border-radius:7px; margin:1rem 0; font-size:.93rem; line-height:1.65; color:var(--paper); }
+    .info-box { background:rgba(178,162,135,.09); border-left:3px solid var(--copper); }
+    .danger-box { background:rgba(196,125,114,.12); border-left:3px solid var(--danger); }
+    .success-box { background:rgba(109,133,132,.13); border-left:3px solid var(--slate); }
+    .xai-box { background:rgba(11,21,25,.96); border:1px solid var(--line); border-radius:7px; padding:.9rem 1.1rem; margin:.7rem 0; font-family:'Courier New',monospace; font-size:.85rem; line-height:1.55; color:var(--paper); word-break:break-all; }
+    .hero { text-align:center; padding:3rem 1rem 2.5rem; border-bottom:1px solid var(--line); margin-bottom:2rem; }
+    .hero-title { font-family:'Instrument Serif',serif; font-size:4rem; line-height:1.05; margin:1rem 0; color:var(--ivory); }
+    .hero-sub { font-size:1.08rem; color:var(--muted); max-width:720px; margin:0 auto; line-height:1.7; }
+    .stButton > button, .stDownloadButton > button { background:var(--copper-deep); color:#FFF8EF; border:1px solid rgba(214,179,146,.35); border-radius:7px; padding:.52rem 1.25rem; font-weight:600; }
+    .stButton > button:hover, .stDownloadButton > button:hover { background:var(--copper); color:#081013; border-color:var(--copper); }
+    input, textarea, [data-baseweb="input"], [data-baseweb="select"] > div { background-color:#132024 !important; color:var(--ivory) !important; border-color:rgba(214,203,184,.25) !important; }
+    [data-baseweb="popover"], [data-baseweb="menu"] { background:#132024 !important; }
+    [role="option"], [role="listbox"] * { color:var(--ivory) !important; }
+    [data-testid="stExpander"] { background:rgba(14,26,30,.88); border:1px solid var(--line); border-radius:8px; }
+    [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { color:var(--ivory) !important; }
+    [data-testid="stDataFrame"], [data-testid="stTable"] { background:rgba(14,26,30,.96); }
+    [data-testid="stTabs"] button { color:var(--muted) !important; }
+    [data-testid="stTabs"] button[aria-selected="true"] { color:var(--ivory) !important; border-bottom-color:var(--copper) !important; }
+    [data-testid="stAlert"] { background:rgba(19,32,36,.96); color:var(--paper); border:1px solid var(--line); }
+    [data-testid="stProgress"] > div > div { background:var(--copper); }
+    hr { border-color:var(--line); }
     #MainMenu, footer { visibility:hidden; }
-    header[data-testid="stHeader"] { background:transparent; }
+    header[data-testid="stHeader"] { background:rgba(8,16,19,.35); }
+    @media (max-width: 768px) { h1 {font-size:2.35rem !important;} .hero-title {font-size:2.7rem;} }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 # Subtle full-app photographic background. Keep the asset beside app.py in deployment.
-_HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.png")
+_HERO_BG_PATH = Path(__file__).with_name("neurometric_hero_background.jpg")
 if _HERO_BG_PATH.exists():
     _hero_b64 = base64.b64encode(_HERO_BG_PATH.read_bytes()).decode("ascii")
     st.markdown(
-        f"<style>.stApp{{background-image:linear-gradient(rgba(245,242,235,.30),rgba(245,242,235,.30)),"
+        f"<style>.stApp{{background-image:linear-gradient(rgba(8,16,19,.72),rgba(8,16,19,.72)),"
         f"url(data:image/jpeg;base64,{_hero_b64});background-size:cover;background-position:center;"
         f"background-attachment:fixed;background-repeat:no-repeat;}}</style>",
         unsafe_allow_html=True,
@@ -296,7 +317,7 @@ EVIDENCE_LIBRARY = [
      "key_finding": "Do not treat as an established validated instrument until the preprint, dataset, scoring guide and psychometric results are independently checked."},
 ]
 LEVEL_LABEL = {"high": "Peer-reviewed review / meta-analysis / RCT", "med": "Primary study / co-design / instrument / preprint"}
-LEVEL_COLOR = {"high": "#5C8581", "med": "#D6A56C"}
+LEVEL_COLOR = {"high": "#6D8584", "med": "#BD9470"}
 
 QUIZ_ITEMS = [
     {"id": "q1", "text": "I hesitate to tell others when I am struggling emotionally.", "dim": "disclosure"},
@@ -798,7 +819,7 @@ def style_plotly(fig: go.Figure, height: int = 380) -> go.Figure:
 
 def synth_banner(text: str = "SYNTHETIC / ILLUSTRATIVE DATA — not real participants") -> None:
     st.markdown(
-        f'<div style="background:#D6A56C;color:white;padding:.65rem 1.1rem;border-radius:8px;'
+        f'<div style="background:#BD9470;color:white;padding:.65rem 1.1rem;border-radius:8px;'
         f'font-size:.84rem;font-weight:600;margin:1rem 0;">⚠ {esc(text)}</div>',
         unsafe_allow_html=True,
     )
@@ -822,7 +843,7 @@ def crisis_notice() -> None:
         "<br><strong>Azərbaycan:</strong> 112 (national emergency number; verify local service scope before relying on it)<br>"
         "<strong>Türkiye:</strong> 112<br>"
         "<strong>International:</strong> "
-        '<a href="https://findahelpline.com" target="_blank" style="color:#B85450;">findahelpline.com</a>'
+        '<a href="https://findahelpline.com" target="_blank" style="color:#C47D72;">findahelpline.com</a>'
         "<br><br>This platform is educational and cannot provide crisis support."
     )
 
@@ -2272,7 +2293,7 @@ def _load_data() -> pd.DataFrame | None:
         st.error("Could not read the CSV.")
         return None
     if st.checkbox("Use SYNTHETIC demo data (n = 360 respondents × 2 waves)", value=True, key="lab4_syn"):
-        st.markdown('<div style="background:#D6A56C;color:white;padding:.6rem 1rem;border-radius:8px;font-weight:600;">'
+        st.markdown('<div style="background:#BD9470;color:white;padding:.6rem 1rem;border-radius:8px;font-weight:600;">'
                     '⚠ SYNTHETIC DATA — generated to demonstrate the workflow; results say nothing about real people.</div>',
                     unsafe_allow_html=True)
         return synthetic_survey()
@@ -2798,10 +2819,10 @@ def render_home() -> None:
         <div class="hero">
             <div class="hero-kicker">GLOBAL · MENTAL HEALTH · STORYTELLING · RESEARCH</div>
             <div class="hero-title">What remains<br>unheard?</div>
-            <p class="hero-sub" style="max-width:900px;font-family:'Instrument Serif',Georgia,serif;font-size:1.55rem;line-height:1.45;color:#14243A;font-style:italic;">
+            <p class="hero-sub" style="max-width:900px;font-family:'Instrument Serif',Georgia,serif;font-size:1.55rem;line-height:1.45;color:#081013;font-style:italic;">
                 “Perhaps the deepest injustice is not that a person is misunderstood, but that the world mistakes its own inability to understand them for the truth about who they are.”
             </p>
-            <p style="color:#5C8581;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;margin-top:1rem;">A research principle · The Neurometric Gaze</p>
+            <p style="color:#6D8584;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;margin-top:1rem;">A research principle · The Neurometric Gaze</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -4087,7 +4108,7 @@ def render_story_builder() -> None:
              for k, v in sorted(analysis["themes"].items(), key=lambda x: -x[1])]
         )
         fig = px.bar(theme_df, x="Hits", y="Theme", orientation="h", color="Hits",
-                     color_continuous_scale=["#EBE6DC", "#5C8581", "#14243A"], text="Hits")
+                     color_continuous_scale=["#1A272B", "#6D8584", "#081013"], text="Hits")
         fig.update_traces(textposition="outside")
         fig.update_layout(coloraxis_showscale=False, yaxis=dict(autorange="reversed"))
         st.plotly_chart(style_plotly(fig, 340), **STRETCH)
@@ -4100,8 +4121,8 @@ def render_story_builder() -> None:
         "Words": [pos, neg, max(0, analysis["n_words"] - pos - neg)],
     })
     fig2 = px.pie(tone_df, names="Tone", values="Words", color="Tone", hole=0.55,
-                  color_discrete_map={"Positive words": "#5C8581", "Negative words": "#B85450",
-                                       "Other words": "#EBE6DC"})
+                  color_discrete_map={"Positive words": "#6D8584", "Negative words": "#C47D72",
+                                       "Other words": "#1A272B"})
     fig2.update_traces(textposition="inside", textinfo="percent")
     st.plotly_chart(style_plotly(fig2, 340), **STRETCH)
 
@@ -4155,7 +4176,7 @@ def render_story_builder() -> None:
                     f'<div class="card-teal">'
                     f'<div class="kicker">Evidence status: {esc(status)} · {esc(str(ref.get("design") or "Design not recorded"))}</div>'
                     f'<strong>{esc(str(ref.get("title") or ref.get("authors") or "Untitled source"))}</strong><br>'
-                    f'<span style="color:#5C8581;font-size:.86rem;">'
+                    f'<span style="color:#6D8584;font-size:.86rem;">'
                     f'{esc(str(ref.get("authors") or "Unknown authors"))} ({esc(str(ref.get("year") or "n.d."))})</span>'
                     f'<p style="margin-top:.6rem;">{esc(str(finding))}</p>'
                     f'<p><strong>Limitations:</strong> {esc(str(limitation))}</p>'
@@ -4315,7 +4336,7 @@ def render_media_coding() -> None:
         f'<div class="kicker">HEADLINE {idx + 1} / {len(CODING_HEADLINES)} · {esc(hl["country"])}</div>'
         f'<div style="font-family:Instrument Serif,serif;font-size:1.5rem;margin-top:.6rem;'
         f'line-height:1.4;">{esc(hl["title"])}</div>'
-        f'<div style="color:#5C8581;font-size:.82rem;margin-top:.5rem;">{esc(hl["source"])}</div></div>',
+        f'<div style="color:#6D8584;font-size:.82rem;margin-top:.5rem;">{esc(hl["source"])}</div></div>',
         unsafe_allow_html=True,
     )
     st.caption("Which codes are present in this headline? Select any number (including none).")
@@ -4400,7 +4421,7 @@ def render_story_library() -> None:
             f'<span class="tag-amber">{esc(top)}</span>'
             f'<span class="tag-teal">Tone: {esc(analysis.get("tone", "—"))}</span>'
             f'<p style="margin-top:.8rem;line-height:1.7;">{esc(story["text"])}</p>'
-            f'<div style="color:#5C8581;font-size:.8rem;margin-top:.6rem;">'
+            f'<div style="color:#6D8584;font-size:.8rem;margin-top:.6rem;">'
             f'{esc(story["timestamp"][:10])} · '
             f'SHA-256: <code>{esc(story.get("sha256", "—")[:12])}…</code></div></div>',
             unsafe_allow_html=True,
@@ -4495,8 +4516,8 @@ def render_intervention_simulator() -> None:
         bv = [before[k] for k, _ in INT_ITEMS]
         av = [after[k] for k, _ in INT_ITEMS]
         fig = go.Figure()
-        fig.add_trace(go.Bar(name="T0 (before)", x=INT_LABELS, y=bv, marker_color="#D6A56C"))
-        fig.add_trace(go.Bar(name="T1 (after)", x=INT_LABELS, y=av, marker_color="#5C8581"))
+        fig.add_trace(go.Bar(name="T0 (before)", x=INT_LABELS, y=bv, marker_color="#BD9470"))
+        fig.add_trace(go.Bar(name="T1 (after)", x=INT_LABELS, y=av, marker_color="#6D8584"))
         fig.update_layout(barmode="group", yaxis_title="Score (1–7)", yaxis_range=[0, 7.5])
         st.plotly_chart(style_plotly(fig, 380), **STRETCH)
 
@@ -4569,7 +4590,7 @@ def render_global_pulse() -> None:
         theme_df = pd.DataFrame(
             [{"Theme": k, "Hits": v} for k, v in sorted(all_themes.items(), key=lambda x: -x[1])])
         fig = px.bar(theme_df, x="Hits", y="Theme", orientation="h", color="Hits", text="Hits",
-                     color_continuous_scale=["#EBE6DC", "#5C8581", "#14243A"])
+                     color_continuous_scale=["#1A272B", "#6D8584", "#081013"])
         fig.update_traces(textposition="outside")
         fig.update_layout(coloraxis_showscale=False, yaxis=dict(autorange="reversed"))
         st.plotly_chart(style_plotly(fig, 380), **STRETCH)
@@ -4582,7 +4603,7 @@ def render_global_pulse() -> None:
         quiz_df = pd.DataFrame(
             [{"Dimension": QUIZ_DIMENSIONS[k], "Score": v} for k, v in quiz_results.items()])
         fig2 = px.bar(quiz_df, x="Score", y="Dimension", orientation="h", color="Score", text="Score",
-                      color_continuous_scale=["#EBE6DC", "#5C8581", "#14243A"])
+                      color_continuous_scale=["#1A272B", "#6D8584", "#081013"])
         fig2.update_traces(texttemplate="%{text:.0f}", textposition="outside")
         fig2.update_layout(coloraxis_showscale=False, xaxis_range=[0, 105],
                             yaxis=dict(autorange="reversed"))
@@ -4868,7 +4889,7 @@ def render_media_observatory() -> None:
             f'<span class="tag-teal">{esc(row["country"])}</span>'
             f'<span class="tag-amber">{row["n_codes"]} codes</span>'
             f'<p style="margin-top:.5rem;font-style:italic;">{esc(row["headline"])}</p>'
-            f'<p style="font-family:monospace;font-size:.82rem;color:#5C8581;">'
+            f'<p style="font-family:monospace;font-size:.82rem;color:#6D8584;">'
             f'Active codes: {esc(", ".join(row["codes_active"]) or "none")}</p></div>',
             unsafe_allow_html=True,
         )
@@ -4883,9 +4904,9 @@ def render_media_observatory() -> None:
 
     fig = go.Figure()
     fig.add_trace(go.Bar(name="Stigma frame rate", x=pivot["country"],
-                         y=pivot["stigma_rate"], marker_color="#B85450"))
+                         y=pivot["stigma_rate"], marker_color="#C47D72"))
     fig.add_trace(go.Bar(name="Anti-stigma frame rate", x=pivot["country"],
-                         y=pivot["anti_rate"], marker_color="#5C8581"))
+                         y=pivot["anti_rate"], marker_color="#6D8584"))
     fig.update_layout(barmode="group", yaxis_title="Proportion of headlines",
                       yaxis_range=[0, 1.05])
     st.plotly_chart(style_plotly(fig, 360), **STRETCH)
@@ -4960,7 +4981,7 @@ def render_validation_protocol() -> None:
         per_code["agreement_pct"] = (per_code["agreement"] * 100).round(1)
         fig = px.bar(per_code, x="code", y="agreement_pct",
                      color="agreement_pct",
-                     color_continuous_scale=["#B85450", "#D6A56C", "#5C8581"],
+                     color_continuous_scale=["#C47D72", "#BD9470", "#6D8584"],
                      text="agreement_pct")
         fig.update_traces(texttemplate="%{text:.0f}%", textposition="outside")
         fig.update_layout(coloraxis_showscale=False,
@@ -6002,7 +6023,7 @@ def render_evidence_master_hub() -> None:
         if query and query.lower() not in blob:
             continue
         status = str(e.get("status", "U"))
-        color = "#5C8581" if status == "V" else ("#D6A56C" if status == "P" else "#B85450")
+        color = "#6D8584" if status == "V" else ("#BD9470" if status == "P" else "#C47D72")
         result_text = json.dumps(e.get("key_results"), ensure_ascii=False, indent=2)
         limitation = e.get("limitations") or "No limitation recorded; source-level review required."
         source = e.get("source_url") or e.get("url")
@@ -6388,9 +6409,9 @@ with st.sidebar:
         '<div style="padding:.5rem 0 1.2rem 0;"><div class="kicker">THE NEUROMETRIC GAZE</div>'
         '<div style="font-family:Instrument Serif,serif;font-size:1.15rem;margin-top:.3rem;">'
         'Beyond the Unheard</div>'
-        f'<div style="color:#5C8581;font-size:.72rem;margin-top:.3rem;">'
+        f'<div style="color:#6D8584;font-size:.72rem;margin-top:.3rem;">'
         f'Research Edition · v{APP_VERSION}</div>'
-        f'<div style="color:#5C8581;font-size:.72rem;margin-top:.2rem;">Created by {esc(AUTHOR_NAME)}</div></div>',
+        f'<div style="color:#6D8584;font-size:.72rem;margin-top:.2rem;">Created by {esc(AUTHOR_NAME)}</div></div>',
         unsafe_allow_html=True,
     )
     st.markdown("---")
