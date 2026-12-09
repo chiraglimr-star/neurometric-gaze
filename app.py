@@ -1996,15 +1996,7 @@ def binary_report(y_true: Sequence[int], y_pred: Sequence[int]) -> Dict[str, Any
 
 
 # ---- In-app rule-development examples and illustrative checks ----
-"""
-These examples are software fixtures, not an independently annotated benchmark.
-Development examples were written alongside the rules and are therefore optimistic.
-Any held-out examples must be frozen before evaluation and must not be repeatedly tuned against.
-No accuracy estimate from these fixtures is a publishable performance claim.
-For empirical validation: sample real-world material with a documented frame, obtain
-independent human annotations, adjudicate disagreements, and evaluate on source-level
-held-out data. The benchmark governance panel explains the protocol.
-"""
+"""Deterministic software regression fixtures; not used as empirical performance data."""
 STANCE_DEV = [
 ("I couldn't sleep for weeks before the exam.","none"),
 ("The university opened a counseling center last year.","none"),
@@ -2482,9 +2474,10 @@ def _task_eval(name: str, data: list) -> Dict[str, Any]:
 
 
 def render_benchmark() -> None:
-    _hdr("BENCHMARK GOVERNANCE · FIXTURE TRANSPARENCY", "NLP Benchmark Governance",
-         "Why software fixtures are not a human-labelled benchmark, and how external evaluation is governed.")
-    _box("danger", "<strong>No accuracy estimate is reported from the built-in DEV/TEST fixtures.</strong> They are software regression fixtures, not an independently annotated benchmark. Development examples were authored alongside the rules and are optimistic; held-out fixtures must not be repeatedly tuned against.")
+    _hdr("RESEARCH GOVERNANCE", "NLP Benchmark Governance",
+         "Evaluation protocol, dataset provenance, and reproducibility requirements.")
+    st.markdown("### Software regression checks")
+    st.write("Built-in examples are used only to check whether known software behaviours change after code updates.")
     st.markdown("### What these examples can establish")
     st.write("They can detect regressions in known rule behaviour after code changes. They cannot estimate prevalence, generalisation, construct validity, or real-world accuracy.")
     st.markdown("### What they cannot establish")
@@ -2492,7 +2485,6 @@ def render_benchmark() -> None:
     st.markdown("### Required empirical protocol")
     st.markdown("1. Define a documented sampling frame and unit of analysis.\n2. Obtain blind, independent human annotations using the frozen versioned codebook.\n3. Compute κ, AC1 and α with uncertainty before adjudication.\n4. Adjudicate disagreements and preserve the original labels and log.\n5. Lock a source-level external test set and evaluate the rule-based engine once.\n6. Report the sample, language, sources, label distribution, reliability, confidence intervals and limitations.")
     st.info("The Validation & Governance Studio contains the codebook, annotation pipeline, immutable test registry, and one-time rule-engine evaluation. The current project has no independent Azerbaijani stigma/crisis gold-standard corpus registered.")
-    st.markdown("### Software regression checks")
     st.caption("Regression checks are engineering tests only. A passing result is not a benchmark score.")
     if st.button("Run deterministic software regression checks", key="run_v9_regression"):
         test_df = run_engine_regression_tests()
@@ -2833,7 +2825,6 @@ def render_home() -> None:
     - Discourse-level belief-change detection links an earlier belief to later contextual rejection.
     - Passive disappearance language is flagged cautiously as possible distress, not as proof of suicidal intent.
     - Added published trial, meta-analysis, scale-validation and lived-experience source library.
-    - No claim of empirical accuracy until independent human-labelled evaluation is completed.
     """)
 
     st.markdown("### The research question")
@@ -6005,11 +5996,70 @@ def render_research_grade_validation():
         st.markdown("### Frozen stigma codebook")
         st.write("The codebook makes construct definitions operational. It separates stigma presence from sentiment, toxicity, hate speech, crisis language, and narrator endorsement.")
         st.caption(f"Codebook v{CODEBOOK_VERSION} · SHA-256: {_codebook_hash()}")
-        st.json({"labels":STIGMA_CODEBOOK["labels"], "decision_tree":STIGMA_CODEBOOK["decision_tree"],
-                 "critical_distinctions":STIGMA_CODEBOOK["critical_distinctions"],
-                 "unit_of_analysis":STIGMA_CODEBOOK["unit_of_analysis"]})
+        # Human-readable codebook presentation. Keep raw JSON available only as a download.
+        st.markdown("#### Annotation labels")
+        label_columns = st.columns(3)
+        label_meta = [
+            ("present", "Stigma is expressed or an enacted event is reported.", "#A64B4B"),
+            ("absent", "Stigma is only discussed, criticised, rejected, or not expressed.", "#397A69"),
+            ("unclear", "Speaker, stance, target, or context cannot be resolved.", "#A47735"),
+        ]
+        for col, (label_key, short_desc, accent) in zip(label_columns, label_meta):
+            with col:
+                st.markdown(
+                    f"<div style='height:100%;padding:16px;border:1px solid rgba(120,130,145,.25);"
+                    f"border-top:4px solid {accent};border-radius:12px;background:rgba(120,130,145,.06);'>"
+                    f"<div style='font-size:.76rem;letter-spacing:.10em;text-transform:uppercase;color:{accent};font-weight:800;'>"
+                    f"{esc(label_key)}</div><div style='font-size:.94rem;line-height:1.5;margin-top:8px;'>"
+                    f"{esc(short_desc)}</div></div>", unsafe_allow_html=True)
+                st.caption(STIGMA_CODEBOOK["labels"][label_key])
+
+        st.markdown("#### Decision pathway")
+        st.caption("Apply the steps in order. If the available text does not support a defensible decision, retain ‘unclear’ rather than forcing a binary label.")
+        for i, rule in enumerate(STIGMA_CODEBOOK["decision_tree"], start=1):
+            # Remove the embedded numeric prefix; Streamlit supplies the visual sequence.
+            clean_rule = re.sub(r"^\s*\d+\.\s*", "", str(rule))
+            st.markdown(
+                f"<div style='display:flex;gap:12px;align-items:flex-start;padding:10px 12px;"
+                f"margin:6px 0;border:1px solid rgba(120,130,145,.20);border-radius:10px;'>"
+                f"<div style='flex:0 0 26px;height:26px;border-radius:50%;display:flex;align-items:center;"
+                f"justify-content:center;background:rgba(80,130,125,.16);font-weight:700;'>{i}</div>"
+                f"<div style='line-height:1.5;padding-top:2px;'>{esc(clean_rule)}</div></div>",
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("#### Critical distinctions")
+        distinction_titles = {
+            "critique_vs_endorsement": "Critique is not endorsement",
+            "reported_vs_enacted": "Reported event vs. narrator endorsement",
+            "self_stigma_vs_tone": "Self-stigma vs. emotional tone",
+            "crisis_vs_stigma": "Crisis language vs. stigma",
+            "speaker_vs_target": "Speaker vs. target",
+            "uncertainty": "How to handle uncertainty",
+        }
+        distinction_items = list(STIGMA_CODEBOOK["critical_distinctions"].items())
+        for start in range(0, len(distinction_items), 2):
+            pair = distinction_items[start:start+2]
+            cols = st.columns(len(pair))
+            for col, (key, explanation) in zip(cols, pair):
+                with col:
+                    st.markdown(
+                        f"<div style='height:100%;padding:13px;border:1px solid rgba(120,130,145,.22);"
+                        f"border-radius:10px;margin-bottom:8px;'><div style='font-weight:750;margin-bottom:6px;'>"
+                        f"{esc(distinction_titles.get(key, key.replace('_',' ').title()))}</div>"
+                        f"<div style='font-size:.88rem;line-height:1.5;color:var(--text-color);'>"
+                        f"{esc(explanation)}</div></div>", unsafe_allow_html=True)
+
+        st.markdown("#### Unit of analysis")
+        st.info(STIGMA_CODEBOOK["unit_of_analysis"])
+
         st.markdown("#### Exemplar set and rationale")
-        st.dataframe(pd.DataFrame(STIGMA_CODEBOOK["exemplars"]), hide_index=True, use_container_width=True)
+        st.caption("Examples are training aids for the codebook, not an independently annotated benchmark or a performance test set.")
+        for example in STIGMA_CODEBOOK["exemplars"]:
+            label = str(example.get("label", "unclear")).upper()
+            with st.expander(f"{example.get('id', 'Example')} · {label}"):
+                st.markdown(f"> {example.get('text', '')}")
+                st.markdown(f"**Rationale:** {example.get('rationale', 'No rationale recorded.')}")
         codebook_path = _data_dir() / CODEBOOK_FILE
         frozen = codebook_path.exists()
         if frozen:
